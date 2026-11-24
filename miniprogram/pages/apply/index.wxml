@@ -1,4 +1,11 @@
-<view wx:if="{{!success}}">
+<!-- 顶部模式切换 -->
+<view class="mode-tabs">
+  <view class="mode-tab {{mode === 'meal' ? 'on' : ''}}" data-mode="meal" bindtap="switchMode">就餐填报</view>
+  <view class="mode-tab {{mode === 'visit' ? 'on' : ''}}" data-mode="visit" bindtap="switchMode">来访登记</view>
+</view>
+
+<!-- ===== 就餐填报 ===== -->
+<view wx:if="{{mode === 'meal' && !success}}">
   <view class="form-card">
     <view class="form-item">
       <view class="form-label"><text class="req">*</text>用餐日期</view>
@@ -20,7 +27,7 @@
       <view class="form-label"><text class="req">*</text>电话</view>
       <input wx:if="{{!form.phone}}" type="number" placeholder="输入或点击右侧一键获取" value="{{form.phone}}" data-field="phone" bindinput="onInput" />
       <input wx:else type="number" value="{{form.phone}}" data-field="phone" bindinput="onInput" />
-      <button wx:if="{{!form.phone}}" style="margin-left:16rpx;font-size:24rpx;padding:0 20rpx;line-height:56rpx" open-type="getPhoneNumber" bindgetphonenumber="onGetPhone">一键获取</button>
+      <button wx:if="{{!form.phone}}" style="margin-left:16rpx;font-size:24rpx;padding:0 20rpx;line-height:56rpx" open-type="getPhoneNumber" data-target="form" bindgetphonenumber="onGetPhone">一键获取</button>
     </view>
     <view class="form-item">
       <view class="form-label"><text class="req">*</text>工作单位/部门</view>
@@ -54,20 +61,82 @@
     </view>
     <view class="form-item">
       <view class="form-label">备注</view>
-      <input placeholder="忌口、到达时间等（选填）" value="{{form.remark}}" data-field="remark" bindinput="onInput" />
+      <input placeholder="忌口等（选填）" value="{{form.remark}}" data-field="remark" bindinput="onInput" />
     </view>
   </view>
   <view class="btn-area">
     <button class="btn-primary" disabled="{{submitting}}" bindtap="submit">{{submitting ? '提交中...' : '提交订餐'}}</button>
   </view>
-  <view class="tip">若公司内部已安排好就餐地点，请直接选择；不确定则选择「不确定，由管理员分配」，分配结果可在「订餐查询」查看。</view>
+  <view class="tip">若公司内部已安排好就餐地点，请直接选择；不确定则选择「不确定，由管理员分配」，分配结果可在「订餐查询」查看。提交后如需取消，可在「订餐查询」中操作（截止时间前）。</view>
 </view>
 
-<view wx:else class="success-box">
+<view wx:if="{{mode === 'meal' && success}}" class="success-box">
   <view style="font-size:32rpx">提交成功 🎉</view>
   <view style="font-size:26rpx;color:#888;margin-top:10rpx">您的查询凭证码（请截图保存）</view>
   <view class="success-code">{{queryCode}}</view>
   <view style="font-size:26rpx;color:#888">{{selfAssigned ? '就餐地点：' + selfPlaceName + '（已选定，凭凭证码查看路线指引）' : '地点分配完成后可凭此码查询，也将通过微信服务通知推送'}}</view>
   <button class="btn-primary" style="margin-top:40rpx" bindtap="goQuery">查看订餐状态</button>
   <button style="margin-top:20rpx;background:#fff;color:#185fa5;border:1rpx solid #185fa5;border-radius:44rpx" bindtap="again">再填一单</button>
+</view>
+
+<!-- ===== 来访登记 ===== -->
+<view wx:if="{{mode === 'visit' && !visitSuccess}}">
+  <view class="form-card">
+    <view class="form-item">
+      <view class="form-label"><text class="req">*</text>来访日期</view>
+      <picker range="{{vdates}}" range-key="label" value="{{vdateIndex}}" bindchange="onVDateChange">
+        <view>{{vdates[vdateIndex].label}}</view>
+      </picker>
+    </view>
+    <view class="form-item">
+      <view class="form-label"><text class="req">*</text>预计到达</view>
+      <picker mode="time" value="{{arriveTime}}" bindchange="onArriveChange">
+        <view>{{arriveTime || '请选择预计到达时间'}}</view>
+      </picker>
+    </view>
+    <view class="form-item">
+      <view class="form-label"><text class="req">*</text>姓名</view>
+      <input placeholder="请输入姓名" value="{{vform.name}}" data-field="name" bindinput="onVisitInput" bindblur="onVisitInput" />
+    </view>
+    <view class="form-item">
+      <view class="form-label"><text class="req">*</text>电话</view>
+      <input wx:if="{{!vform.phone}}" type="number" placeholder="输入或点击右侧一键获取" value="{{vform.phone}}" data-field="phone" bindinput="onVisitInput" />
+      <input wx:else type="number" value="{{vform.phone}}" data-field="phone" bindinput="onVisitInput" />
+      <button wx:if="{{!vform.phone}}" style="margin-left:16rpx;font-size:24rpx;padding:0 20rpx;line-height:56rpx" open-type="getPhoneNumber" data-target="vform" bindgetphonenumber="onGetPhone">一键获取</button>
+    </view>
+    <view class="form-item">
+      <view class="form-label"><text class="req">*</text>工作单位</view>
+      <input placeholder="如：XX公司" value="{{vform.company}}" data-field="company" bindinput="onVisitInput" />
+    </view>
+    <view class="form-item">
+      <view class="form-label"><text class="req">*</text>被访部门</view>
+      <picker range="{{depts}}" value="{{vdeptIndex}}" bindchange="onVDeptChange">
+        <view>{{vdeptIndex >= 0 ? depts[vdeptIndex] : '请选择被访部门'}}</view>
+      </picker>
+    </view>
+    <view class="form-item">
+      <view class="form-label"><text class="req">*</text>被访人姓名</view>
+      <input placeholder="对接人姓名" value="{{vform.host_person}}" data-field="host_person" bindinput="onVisitInput" />
+    </view>
+    <view class="form-item">
+      <view class="form-label"><text class="req">*</text>被访人电话</view>
+      <input type="number" placeholder="用于钉钉通知被访人确认" value="{{vform.host_phone}}" data-field="host_phone" bindinput="onVisitInput" />
+    </view>
+    <view class="form-item">
+      <view class="form-label">来访事由</view>
+      <input placeholder="如：商务洽谈、设备维修（选填）" value="{{vform.reason}}" data-field="reason" bindinput="onVisitInput" />
+    </view>
+  </view>
+  <view class="btn-area">
+    <button class="btn-primary" disabled="{{submittingVisit}}" bindtap="submitVisit">{{submittingVisit ? '提交中...' : '提交来访登记'}}</button>
+  </view>
+  <view class="tip">提交后系统将通知门卫提前掌握来访信息，并钉钉通知被访人确认接待。凭登记凭证码即可在大门放行。</view>
+</view>
+
+<view wx:if="{{mode === 'visit' && visitSuccess}}" class="success-box">
+  <view style="font-size:32rpx">登记成功 🎉</view>
+  <view style="font-size:26rpx;color:#888;margin-top:10rpx">您的登记凭证码（到场出示）</view>
+  <view class="success-code">{{visitCode}}</view>
+  <view style="font-size:26rpx;color:#888">已通知门卫与被访人，到场后出示凭证码核对放行；如行程有变，请提前在「订餐查询 → 我的来访」中取消。</view>
+  <button style="margin-top:40rpx;background:#fff;color:#185fa5;border:1rpx solid #185fa5;border-radius:44rpx" bindtap="againVisit">再登记一笔</button>
 </view>

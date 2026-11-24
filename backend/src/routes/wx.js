@@ -140,8 +140,20 @@ router.post('/order', auth, async (req, res) => {
 // 我的订单（小程序 openid 带出）
 router.get('/order/my', auth, async (req, res) => {
   const [rows] = await pool.query('SELECT * FROM meal_order WHERE openid=? ORDER BY id DESC LIMIT 50', [req.user.openid]);
-  res.json({ code: 0, data: rows });
+  res.json({ code: 0, data: attachCancelInfo(rows) });
 });
+
+// 附加取消资格：can_cancel / cancel_deadline（前端显示取消按钮依据）
+async function attachCancelInfo(rows) {
+  const { getExtCancelDeadlines, orderCanCancel } = require('../services/visit-push');
+  const deadlines = await getExtCancelDeadlines();
+  const bj = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' });
+  return rows.map(o => {
+    if (!['pending', 'assigned'].includes(o.status)) return { ...o, can_cancel: false, cancel_deadline: null };
+    const chk = orderCanCancel(deadlines, o.meal_type, bj, String(o.meal_date));
+    return { ...o, can_cancel: chk.ok, cancel_deadline: chk.deadline };
+  });
+}
 
 // 凭证码/手机号查询（含路线图与进入说明）
 router.post('/order/query', async (req, res) => {
@@ -164,10 +176,25 @@ router.post('/order/query', async (req, res) => {
       const [maps] = await pool.query('SELECT * FROM meal_route_map WHERE place IN (?) AND enabled=1 ORDER BY sort', [places]);
       for (const p of places) routeMaps[p] = maps.filter(m => m.place === p);
     }
-    res.json({ code: 0, data: { orders: rows, routeMaps, placeNames } });
+    res.json({ code: 0, data: { orders: attachCancelInfo(rows), routeMaps, placeNames } });
   } catch (e) {
     res.json({ code: 500, msg: e.message });
   }
+});
+
+// 我的来访登记（openid 带出，附加取消资格）
+router.get('/visit/my', auth, async (req, res) => {
+  const [rows] = await pool.query('SELECT * FROM meal_visit WHERE openid=? ORDER BY id DESC LIMIT 50', [req.user.openid]);
+  const { visitCanCancel } = require('../services/visit-push');
+  const bj = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' });
+  const out = [];
+  for (const v of rows) {
+    out.push({
+      ...v,
+      can_cancel: !['cancelled'].includes(v.status) ? await visitCanCancel(String(v.visit_date), bj) : false
+    });
+  }
+  res.json({ code: 0, data: out });
 });
 
 // 公开配置（接待部门/区域选项等）
@@ -178,6 +205,107 @@ router.get('/config', async (req, res) => {
   const [areas] = await pool.query('SELECT id, name FROM meal_area WHERE enabled=1 ORDER BY sort, id');
   const [places] = await pool.query('SELECT code, name FROM meal_place WHERE enabled=1 ORDER BY sort, id');
   res.json({ code: 0, data: { host_depts: list, areas, places } });
+});
+
+// ========== 来访登记（含纯来访，不就餐） ==========
+router.post('/visit', auth, async (req, res) => {
+  try {
+    const openid = req.user.openid;
+    const ip = req.headers['x-real-ip'] || req.socket.remoteAddress || '';
+    if (rateLimit('ip:' + ip, 60000, 5)) return res.json({ code: 429, msg: '操作过于频繁，请稍后再试' });
+
+    const { visit_date, arrive_time, name, phone, company, host_dept, host_person, host_phone, reason } = req.body;
+    if (!visit_date || !arrive_time || !name || !phone || !company || !host_dept || !host_person || !host_phone) {
+      return res.json({ code: 400, msg: '请填写完整必填项（含预计到达时间）' });
+    }
+    if (!/^1[3-9]\d{9}$/.test(phone)) return res.json({ code: 400, msg: '访客手机号格式不正确' });
+    if (!/^1[3-9]\d{9}$/.test(host_phone)) return res.json({ code: 400, msg: '被访人手机号格式不正确（用于钉钉确认）' });
+    if (!/^\d{2}:\d{2}$/.test(arrive_time)) return res.json({ code: 400, msg: '预计到达时间格式不正确' });
+    if (rateLimit('ph:' + phone, 86400000, 10)) return res.json({ code: 429, msg: '该手机号今日提交次数已达上限' });
+
+    // 同手机号同一天同被访部门防重（未取消的）
+    const [dup] = await pool.query(
+      `SELECT id, code FROM meal_visit WHERE phone=? AND visit_date=? AND host_dept=? AND status != 'cancelled' LIMIT 1`,
+      [phone, visit_date, host_dept]
+    );
+    if (dup.length) {
+      return res.json({ code: 409, msg: `该手机号 ${visit_date} 已登记来访（登记码 ${dup[0].code}），如需修改请先取消原登记`, data: { duplicate: true } });
+    }
+
+    const [r] = await pool.query(
+      `INSERT INTO meal_visit (code, openid, visit_date, arrive_time, name, phone, company, host_dept, host_person, host_phone, reason)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      [genQueryCode(), openid, visit_date, arrive_time, name, phone, company, host_dept, host_person.trim(), host_phone, reason || '']
+    );
+    await pool.query('UPDATE wx_user SET name=?, phone=? WHERE openid=?', [name, phone, openid]);
+
+    const [rows] = await pool.query('SELECT * FROM meal_visit WHERE id=?', [r.insertId]);
+    const visit = rows[0];
+    // 异步通知：门卫放行预告 + 被访人钉钉确认（token 免登链接）
+    const { visitToken } = require('../services/visit-push');
+    const adminBase = (await getConfig('admin_base_url')) || 'http://10.1.4.23:48081/';
+    const origin = adminBase.replace(/admin\/?$/, '');
+    const confirmLink = `${origin}visit.html?v=${visit.id}&d=${visit.visit_date}&t=${visitToken(visit.id, visit.visit_date)}`;
+    const { notifyVisitNew } = require('../services/dingtalk');
+    notifyVisitNew(visit, confirmLink).catch(e => console.error('[visit] 通知异常:', e.message));
+
+    res.json({ code: 0, data: { code: visit.code } });
+  } catch (e) {
+    res.json({ code: 500, msg: e.message });
+  }
+});
+
+// 取消来访登记（截止前）：推门卫撤放行 + 通知被访人
+router.post('/visit/cancel', auth, async (req, res) => {
+  try {
+    const { id } = req.body;
+    const [rows] = await pool.query('SELECT * FROM meal_visit WHERE id=? AND openid=?', [id, req.user.openid]);
+    if (!rows.length) return res.json({ code: 404, msg: '登记记录不存在' });
+    const visit = rows[0];
+    if (['cancelled'].includes(visit.status)) return res.json({ code: 409, msg: '该登记已取消' });
+
+    const { visitCanCancel } = require('../services/visit-push');
+    const bj = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' });
+    const ok = await visitCanCancel(String(visit.visit_date), bj);
+    if (!ok) {
+      const t = await require('../services/visit-push').getVisitCancelTime();
+      return res.json({ code: 403, msg: `已超过取消截止时间（${t}），如需变更请联系被访人或门卫` });
+    }
+    await pool.query(`UPDATE meal_visit SET status='cancelled', cancelled_at=NOW() WHERE id=?`, [id]);
+    const { notifyVisitCancel } = require('../services/dingtalk');
+    notifyVisitCancel(visit).catch(e => console.error('[visit-cancel] 通知异常:', e.message));
+    res.json({ code: 0, msg: '已取消来访登记' });
+  } catch (e) {
+    res.json({ code: 500, msg: e.message });
+  }
+});
+
+// ========== 外部人员取消就餐 ==========
+router.post('/order/cancel', auth, async (req, res) => {
+  try {
+    const { id } = req.body;
+    const [rows] = await pool.query('SELECT * FROM meal_order WHERE id=? AND openid=?', [id, req.user.openid]);
+    if (!rows.length) return res.json({ code: 404, msg: '订餐记录不存在' });
+    const order = rows[0];
+    if (order.status === 'cancelled') return res.json({ code: 409, msg: '该订单已取消' });
+    if (order.status === 'rejected') return res.json({ code: 409, msg: '该订单已被拒绝，无需取消' });
+
+    const { getExtCancelDeadlines, orderCanCancel } = require('../services/visit-push');
+    const deadlines = await getExtCancelDeadlines();
+    const bj = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' });
+    const chk = orderCanCancel(deadlines, order.meal_type, bj, String(order.meal_date));
+    if (!chk.ok) {
+      return res.json({ code: 403, msg: `已超过取消截止时间（${chk.deadline}），如需变更请联系接待人` });
+    }
+    await pool.query(`UPDATE meal_order SET status='cancelled', cancelled_at=NOW() WHERE id=?`, [id]);
+
+    const [areas] = await pool.query('SELECT name FROM meal_area WHERE id=?', [order.area_id]);
+    const { notifyOrderCancel } = require('../services/dingtalk');
+    notifyOrderCancel(order, areas[0]?.name || '').catch(e => console.error('[order-cancel] 通知异常:', e.message));
+    res.json({ code: 0, msg: '已取消就餐，接待人员会收到通知' });
+  } catch (e) {
+    res.json({ code: 500, msg: e.message });
+  }
 });
 
 module.exports = router;

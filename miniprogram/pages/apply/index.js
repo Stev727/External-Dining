@@ -7,6 +7,7 @@ const MEALS = [
 
 Page({
   data: {
+    mode: 'meal', // meal=就餐填报 visit=来访登记
     meals: MEALS,
     dates: [],
     dateIndex: 0,
@@ -21,21 +22,33 @@ Page({
     success: false,
     queryCode: '',
     selfAssigned: false,
-    selfPlaceName: ''
+    selfPlaceName: '',
+    // 来访登记
+    vdates: [],
+    vdateIndex: 0,
+    arriveTime: '',
+    vform: { name: '', phone: '', company: '', host_person: '', host_phone: '', reason: '' },
+    vdeptIndex: -1,
+    submittingVisit: false,
+    visitSuccess: false,
+    visitCode: ''
   },
 
   onLoad() {
-    // 未来 7 天日期
-    const dates = [];
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(Date.now() + i * 86400000);
-      const week = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
-      dates.push({
-        value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
-        label: `${d.getMonth() + 1}月${d.getDate()}日 周${week}`
-      });
-    }
-    this.setData({ dates });
+    // 未来 7 天日期（就餐与来访共用结构）
+    const mk = () => {
+      const arr = [];
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(Date.now() + i * 86400000);
+        const week = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
+        arr.push({
+          value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+          label: `${d.getMonth() + 1}月${d.getDate()}日 周${week}`
+        });
+      }
+      return arr;
+    };
+    this.setData({ dates: mk(), vdates: mk() });
   },
 
   onShow() {
@@ -50,7 +63,13 @@ Page({
       }
     });
     const u = app.globalData.userInfo;
-    if (u && (u.name || u.phone)) this.setData({ 'form.name': u.name, 'form.phone': u.phone });
+    if (u && (u.name || u.phone)) {
+      this.setData({ 'form.name': u.name, 'form.phone': u.phone, 'vform.name': u.name, 'vform.phone': u.phone });
+    }
+  },
+
+  switchMode(e) {
+    this.setData({ mode: e.currentTarget.dataset.mode, success: false, visitSuccess: false });
   },
 
   onDeptChange(e) {
@@ -70,15 +89,24 @@ Page({
     this.setData({ [`form.${f}`]: e.detail.value });
   },
 
+  onVisitInput(e) {
+    const f = e.currentTarget.dataset.field;
+    this.setData({ [`vform.${f}`]: e.detail.value });
+  },
+
   onDateChange(e) { this.setData({ dateIndex: +e.detail.value }); },
+  onVDateChange(e) { this.setData({ vdateIndex: +e.detail.value }); },
+  onArriveChange(e) { this.setData({ arriveTime: e.detail.value }); },
+  onVDeptChange(e) { this.setData({ vdeptIndex: +e.detail.value }); },
 
   toggleMeal(e) {
     const k = e.currentTarget.dataset.key;
     this.setData({ meals: this.data.meals.map(m => m.key === k ? { ...m, on: !m.on } : m) });
   },
 
-  // 手机号一键授权
+  // 手机号一键授权（就餐/来访共用，target 区分写入哪个表单）
   onGetPhone(e) {
+    const target = e.currentTarget.dataset.target || 'form';
     if (!e.detail.code) {
       const why = (e.detail.errMsg || '').includes('deny') || (e.detail.errMsg || '').includes('no permission')
         ? '小程序未获得手机号权限（需企业认证）'
@@ -87,9 +115,9 @@ Page({
       console.warn('getPhoneNumber fail:', e.detail.errMsg);
       return;
     }
-    app.request({ url: '/api/wx/phone', method: 'POST', data: { code: e.detail.code, name: this.data.form.name } })
+    app.request({ url: '/api/wx/phone', method: 'POST', data: { code: e.detail.code, name: this.data[target].name } })
       .then(r => {
-        if (r.code === 0) this.setData({ 'form.phone': r.data.phone });
+        if (r.code === 0) this.setData({ [`${target}.phone`]: r.data.phone });
         else wx.showToast({ title: r.msg || '获取手机号失败', icon: 'none' });
       });
   },
@@ -159,5 +187,53 @@ Page({
 
   goQuery() {
     wx.navigateTo({ url: '/pages/query/index?code=' + this.data.queryCode });
+  },
+
+  // ===== 来访登记 =====
+  validateVisit() {
+    const f = this.data.vform;
+    if (!f.name.trim()) return '请填写姓名';
+    if (!f.phone.trim()) return '请填写电话';
+    if (!/^1[3-9]\d{9}$/.test(f.phone.trim())) return '手机号格式不正确';
+    if (!f.company.trim()) return '请填写工作单位/部门';
+    if (this.data.vdeptIndex < 0) return '请选择被访部门';
+    if (!f.host_person.trim()) return '请填写被访人姓名';
+    if (!f.host_phone.trim()) return '请填写被访人电话';
+    if (!/^1[3-9]\d{9}$/.test(f.host_phone.trim())) return '被访人手机号格式不正确';
+    if (!this.data.arriveTime) return '请选择预计到达时间';
+    return null;
+  },
+
+  submitVisit() {
+    const err = this.validateVisit();
+    if (err) return wx.showToast({ title: err, icon: 'none' });
+    this.setData({ submittingVisit: true });
+    app.request({
+      url: '/api/visit',
+      method: 'POST',
+      data: {
+        visit_date: this.data.vdates[this.data.vdateIndex].value,
+        arrive_time: this.data.arriveTime,
+        ...this.data.vform,
+        host_dept: this.data.depts[this.data.vdeptIndex]
+      }
+    }).then(r => {
+      this.setData({ submittingVisit: false });
+      if (r.code === 0) {
+        this.setData({ visitSuccess: true, visitCode: r.data.code });
+      } else {
+        wx.showModal({ title: '提交失败', content: r.msg, showCancel: false });
+      }
+    }).catch(() => {
+      this.setData({ submittingVisit: false });
+      wx.showToast({ title: '网络异常，请重试', icon: 'none' });
+    });
+  },
+
+  againVisit() {
+    this.setData({
+      visitSuccess: false, visitCode: '', vdateIndex: 0, arriveTime: '', vdeptIndex: -1,
+      'vform.host_person': '', 'vform.host_phone': '', 'vform.reason': ''
+    });
   }
 });

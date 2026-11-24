@@ -212,4 +212,113 @@ async function notifyAssignSummary(date) {
   return sendDingtalkMarkdown('订餐分配汇总', text);
 }
 
-module.exports = { notifyNewOrder, notifyAssignSummary, sendDingtalkMarkdown };
+// ========== 来访登记 / 取消 / 门卫通知 ==========
+async function guardMobiles() {
+  const { pool } = require('../db');
+  const [rows] = await pool.query('SELECT dingtalk_mobile FROM meal_guard WHERE enabled=1');
+  return rows.map(r => r.dingtalk_mobile);
+}
+
+// 来访登记提交：实时推门卫（放行预知）+ 通知被访人确认（单聊直达被访人）
+async function notifyVisitNew(visit, confirmLink) {
+  const guards = await guardMobiles();
+  const text = [
+    `### 【外部人员来访 · 放行预告】`,
+    `- 来访日期：**${fmtDate(visit.visit_date)}**`,
+    `- 预计到达：**${visit.arrive_time}**`,
+    `- 访客：**${visit.name}**（${visit.phone}）`,
+    `- 单位：${visit.company}`,
+    `- 被访部门：${visit.host_dept}`,
+    `- 被访人：${visit.host_person}`,
+    `- 来访事由：${visit.reason || '-'}`,
+    `- 凭证码：${visit.code}`,
+    '\n访客到场出示凭证码核对后放行。'
+  ].join('\n');
+  const r1 = guards.length ? await sendDingtalkMarkdown('外部人员来访 · 放行预告', text, guards) : { ok: false, reason: 'no_guard' };
+  // 被访人确认通知
+  const hostText = [
+    `### 【来访确认 · ${visit.name}】`,
+    `- 来访日期：**${fmtDate(visit.visit_date)}**`,
+    `- 预计到达：**${visit.arrive_time}**`,
+    `- 访客：**${visit.name}**（${visit.phone}）`,
+    `- 单位：${visit.company}`,
+    `- 被访部门：${visit.host_dept}`,
+    `- 来访事由：${visit.reason || '-'}`,
+    '\n请确认是否接待该访客：',
+    `\n👉 [点此确认接待 / 无法接待](${confirmLink})`
+  ].join('\n');
+  const r2 = await sendDingtalkMarkdown('来访确认', hostText, [visit.host_phone]);
+  return { guard: r1, host: r2 };
+}
+
+// 来访登记取消：推门卫（撤放行）
+async function notifyVisitCancel(visit) {
+  const guards = await guardMobiles();
+  if (!guards.length) return { ok: false, reason: 'no_guard' };
+  const text = [
+    `### 【来访取消 · 请勿放行】`,
+    `- 原来访日期：**${fmtDate(visit.visit_date)}**`,
+    `- 访客：**${visit.name}**（${visit.phone}）`,
+    `- 单位：${visit.company}`,
+    `- 被访部门：${visit.host_dept} / 被访人：${visit.host_person}`,
+    `- 凭证码：${visit.code}`,
+    '\n该访客已取消来访，请勿放行。'
+  ].join('\n');
+  return sendDingtalkMarkdown('来访取消 · 请勿放行', text, guards);
+}
+
+// 外部人员取消就餐：推区域成员（回收安排）+ 门卫（名单更新）
+async function notifyOrderCancel(order, areaName) {
+  const { pool } = require('../db');
+  const results = {};
+  if (order.area_id) {
+    const [members] = await pool.query('SELECT name, dingtalk_mobile FROM meal_area_member WHERE area_id=? AND enabled=1', [order.area_id]);
+    const ats = members.map(m => m.dingtalk_mobile);
+    if (ats.length) {
+      const text = [
+        `### 【外部人员取消就餐 · ${areaName}】`,
+        `- 用餐日期：**${fmtDate(order.meal_date)}**`,
+        `- 餐别：**${fmtMealType(order.meal_type)}**`,
+        `- 申请人：**${order.name}**（${order.phone}）`,
+        `- 单位：${order.company}`,
+        `- 被访部门：${order.host_dept}`,
+        `- 人数：**${order.headcount}**`,
+        `- 凭证码：${order.query_code}`,
+        '\n该订餐已由外部人员自行取消，请调整接待安排。'
+      ].join('\n');
+      results.area = await sendDingtalkMarkdown(`外部人员取消就餐 · ${areaName}`, text, ats);
+    }
+  }
+  const guards = await guardMobiles();
+  if (guards.length) {
+    const text = [
+      `### 【就餐取消 · 名单更新】`,
+      `- 用餐日期：**${fmtDate(order.meal_date)}**`,
+      `- 访客：**${order.name}**（${order.company}）`,
+      `- 被访部门：${order.host_dept} ｜ 人数：${order.headcount}`,
+      `- 凭证码：${order.query_code}`,
+      '\n该访客已取消就餐，请勿按原名单放行。'
+    ].join('\n');
+    results.guard = await sendDingtalkMarkdown('就餐取消 · 名单更新', text, guards);
+  }
+  return results;
+}
+
+// 被访人确认结果更新门卫（确认接待后实时知会，便于放行判断）
+async function notifyVisitConfirmed(visit) {
+  const guards = await guardMobiles();
+  if (!guards.length) return { ok: false, reason: 'no_guard' };
+  const stText = visit.status === 'confirmed' ? '✅ 被访人已确认接待' : '❌ 被访人确认无法接待';
+  const text = [
+    `### 【来访确认结果】${fmtDate(visit.visit_date)}`,
+    `- 访客：**${visit.name}**（${visit.company}）`,
+    `- 预计到达：${visit.arrive_time}`,
+    `- 被访部门：${visit.host_dept} / 被访人：${visit.host_person}`,
+    `- 凭证码：${visit.code}`,
+    '',
+    stText
+  ].join('\n');
+  return sendDingtalkMarkdown('来访确认结果', text, guards);
+}
+
+module.exports = { notifyNewOrder, notifyAssignSummary, sendDingtalkMarkdown, notifyVisitNew, notifyVisitCancel, notifyOrderCancel, notifyVisitConfirmed, guardMobiles };

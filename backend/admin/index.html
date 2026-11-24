@@ -173,6 +173,13 @@ td { max-width: 180px; word-break: break-all; }
       <div class="menu-item" data-tab="exec" data-admin="1" onclick="switchTab('exec')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
         高管就餐</div>
+      <div class="menu-group">来访接待</div>
+      <div class="menu-item" data-tab="visits" onclick="switchTab('visits')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        来访登记</div>
+      <div class="menu-item" data-tab="guard" data-admin="1" onclick="switchTab('guard')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        门卫名单</div>
       <div class="menu-group" data-admin="1">系统管理</div>
       <div class="menu-item" data-tab="users" data-admin="1" onclick="switchTab('users')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
@@ -330,6 +337,32 @@ td { max-width: 180px; word-break: break-all; }
       </div>
     </div>
 
+    <!-- 来访接待：取消截止与推送时间 -->
+    <div id="tab-visit" style="display:none">
+      <div class="card">
+        <h3>取消就餐截止 <span class="hint">｜ 外部人员在「订餐查询」取消自己的订单，超过当天该餐别截止时间不可取消；取消后钉钉通知区域成员与门卫</span></h3>
+        <div class="row">
+          <b style="width:110px">取消截止：</b>
+          <span style="font-size:13px;color:#666">早餐</span><input id="extCancelBreakfast" type="time" style="width:105px">
+          <span style="font-size:13px;color:#666">午餐</span><input id="extCancelLunch" type="time" style="width:105px">
+          <span style="font-size:13px;color:#666">晚餐</span><input id="extCancelDinner" type="time" style="width:105px">
+          <span class="hint">按用餐日期当天判断；未来日期的订单随时可取消</span>
+        </div>
+      </div>
+      <div class="card">
+        <h3>来访与门卫通知 <span class="hint">｜ 来访登记提交即推门卫；被访人按登记电话钉钉确认接待；每日汇总当天全部来访与就餐访客</span></h3>
+        <div class="row">
+          <b style="width:110px">来访取消截止：</b><input id="visitCancelTime" type="time" style="width:120px">
+          <span class="hint">来访当天该时间前访客可自行取消登记</span>
+        </div>
+        <div class="row">
+          <b style="width:110px">每日汇总时间：</b><input id="guardPushTime" type="time" style="width:120px">
+          <span class="hint">每天此时间向门卫推送「今日来访名单」（来访登记+就餐访客合并）</span>
+        </div>
+        <div class="row" style="margin-top:8px"><button class="primary" onclick="saveVisitCfg()">保存全部配置</button></div>
+      </div>
+    </div>
+
     <!-- 高管就餐 -->
     <div id="tab-exec" style="display:none">
       <div class="card">
@@ -378,6 +411,49 @@ td { max-width: 180px; word-break: break-all; }
         <table><thead><tr><th>姓名</th><th>手机号</th><th>部门</th><th>各餐别确认状态</th><th>确认时间</th></tr></thead><tbody id="execStatusBody"></tbody></table>
       </div>
     </div>
+
+    <!-- 来访登记 -->
+    <div id="tab-visits" style="display:none">
+      <div class="toolbar">
+        <input type="date" id="vDate" style="width:150px" onchange="loadVisits()">
+        <select id="vStatus" style="width:140px" onchange="loadVisits()">
+          <option value="">全部状态</option>
+          <option value="pending">待被访人确认</option>
+          <option value="confirmed">已确认接待</option>
+          <option value="declined">无法接待</option>
+          <option value="cancelled">已取消</option>
+        </select>
+        <span class="hint">提交即推门卫放行预告；被访人按登记电话钉钉确认；每日汇总自动推送门卫</span>
+      </div>
+      <div class="card" style="padding:0">
+        <table>
+          <thead><tr><th>来访日期</th><th>预计到达</th><th>姓名</th><th>电话</th><th>单位</th><th>被访部门</th><th>被访人</th><th>事由</th><th>状态</th><th>凭证码</th><th>登记时间</th></tr></thead>
+          <tbody id="visitBody"></tbody>
+        </table>
+      </div>
+      <div class="pager" id="vPager"></div>
+    </div>
+
+    <!-- 门卫名单 -->
+    <div id="tab-guard" style="display:none">
+      <div class="card">
+        <h3>添加门卫 <span class="hint">｜ 来访登记/取消/每日汇总/就餐取消 均实时推送到以下门卫钉钉</span></h3>
+        <div class="row">
+          <input id="ngName" placeholder="姓名" style="width:140px">
+          <input id="ngMobile" placeholder="钉钉手机号" style="width:160px">
+          <button class="primary" onclick="addGuard()">添加</button>
+        </div>
+        <table><thead><tr><th>姓名</th><th>钉钉手机号</th><th>状态</th><th>操作</th></tr></thead><tbody id="guardBody"></tbody></table>
+      </div>
+      <div class="card">
+        <h3>通知时间配置</h3>
+        <div class="row">
+          <b style="width:130px">来访取消截止：</b><input id="gVisitCancelTime" type="time" style="width:120px">
+          <b style="width:130px;margin-left:12px">每日汇总：</b><input id="gGuardPushTime" type="time" style="width:120px">
+          <button class="primary" onclick="saveVisitCfg()">保存</button>
+        </div>
+      </div>
+    </div>
     </div>
   </div>
 </div>
@@ -391,7 +467,7 @@ let routeDel = {};
 let routeDirty = false;   // 地点图片有未保存更改
 
 const $ = id => document.getElementById(id);
-const TAB_TITLE = { dash: '运营看板', orders: '订餐记录', place: '地点与路线', area: '区域与成员', dept: '被访部门', users: '用户管理', settings: '系统设置', exec: '高管就餐' };
+const TAB_TITLE = { dash: '运营看板', orders: '订餐记录', place: '地点与路线', area: '区域与成员', dept: '被访部门', users: '用户管理', settings: '系统设置', exec: '高管就餐', visits: '来访登记', guard: '门卫名单', visit: '来访接待配置' };
 function toast(m) { const el = $('msg'); el.textContent = m; el.style.display = 'block'; setTimeout(() => el.style.display = 'none', 3000); }
 async function api(path, opt = {}) {
   const res = await fetch(path, {
@@ -436,7 +512,7 @@ function switchTab(t) {
   }
   document.querySelectorAll('.menu-item').forEach(e => e.classList.toggle('active', e.dataset.tab === t));
   $('pageTitle').textContent = TAB_TITLE[t] || '';
-  ['dash', 'orders', 'place', 'area', 'dept', 'users', 'settings', 'exec'].forEach(k => { const el = $('tab-' + k); if (el) el.style.display = k === t ? '' : 'none'; });
+  ['dash', 'orders', 'place', 'area', 'dept', 'users', 'settings', 'exec', 'visits', 'guard', 'visit'].forEach(k => { const el = $('tab-' + k); if (el) el.style.display = k === t ? '' : 'none'; });
   if (t === 'dash') loadDash();
   if (t === 'orders') loadOrders();
   if (t === 'place') renderPlaceCards();
@@ -445,7 +521,83 @@ function switchTab(t) {
   if (t === 'users') loadUsers();
   if (t === 'settings') loadSettings();
   if (t === 'exec') { loadExecs(); loadExecStatus(); loadExecTime(); loadWorkdays(); }
+  if (t === 'visits') loadVisits();
+  if (t === 'guard') loadGuards();
+  if (t === 'visit') loadVisitCfg();
 }
+
+// ===== 来访接待配置 =====
+async function loadVisitCfg() {
+  const r = await api('/api/admin/settings');
+  if (r.code !== 0) return toast(r.msg);
+  let cd = {};
+  try { cd = JSON.parse(r.data.ext_cancel_deadline || '{}'); } catch (e) { /* ignore */ }
+  $('extCancelBreakfast').value = cd.breakfast || '08:30';
+  $('extCancelLunch').value = cd.lunch || '11:30';
+  $('extCancelDinner').value = cd.dinner || '18:30';
+  $('visitCancelTime').value = r.data.visit_cancel_time || '08:00';
+  $('guardPushTime').value = r.data.guard_push_time || '07:30';
+}
+async function saveVisitCfg() {
+  const r = await api('/api/admin/settings', { method: 'POST', body: {
+    ext_cancel_deadline: JSON.stringify({ breakfast: $('extCancelBreakfast').value || '08:30', lunch: $('extCancelLunch').value || '11:30', dinner: $('extCancelDinner').value || '18:30' }),
+    visit_cancel_time: $('visitCancelTime').value || '08:00',
+    guard_push_time: $('guardPushTime').value || '07:30'
+  } });
+  if (r.code === 0) {
+    $('gVisitCancelTime').value = $('visitCancelTime').value;
+    $('gGuardPushTime').value = $('guardPushTime').value;
+    toast('✅ 来访接待配置已保存');
+  } else toast(r.msg);
+}
+
+// ===== 来访登记列表 =====
+let visitPage = 1;
+async function loadVisits(opts = {}) {
+  if (!opts.keepPage) visitPage = 1;
+  const q = new URLSearchParams();
+  if ($('vDate').value) q.set('date', $('vDate').value);
+  if ($('vStatus').value) q.set('status', $('vStatus').value);
+  q.set('page', visitPage); q.set('pageSize', 20);
+  const r = await api('/api/admin/visits?' + q.toString());
+  const { rows, total } = r.data;
+  const S = { pending: '<span class="tag pending">待确认</span>', confirmed: '<span class="tag assigned">已确认接待</span>', declined: '<span class="tag rejected">无法接待</span>', cancelled: '<span class="tag off">已取消</span>' };
+  $('visitBody').innerHTML = rows.map(v => `<tr>
+    <td>${v.visit_date}</td><td><b>${v.arrive_time}</b></td><td>${v.name}</td><td>${v.phone}</td>
+    <td>${v.company}</td><td>${v.host_dept}</td><td>${v.host_person}</td><td>${v.reason || '-'}</td>
+    <td>${S[v.status]}</td><td>${v.code}</td><td>${(v.created_at || '').slice(5, 16)}</td>
+  </tr>`).join('') || '<tr><td colspan="11" style="text-align:center;color:#999">暂无来访登记</td></tr>';
+  const pages = Math.max(1, Math.ceil(total / 20));
+  $('vPager').innerHTML = `<span>共 <b>${total}</b> 条</span>
+    <button onclick="gotoVisitPage(${visitPage - 1})" ${visitPage <= 1 ? 'disabled' : ''}>上一页</button>
+    <span>第 <b>${visitPage}</b> / ${pages} 页</span>
+    <button onclick="gotoVisitPage(${visitPage + 1})" ${visitPage >= pages ? 'disabled' : ''}>下一页</button>`;
+}
+function gotoVisitPage(p) { visitPage = Math.max(1, p); loadVisits({ keepPage: true }); }
+
+// ===== 门卫名单 =====
+async function loadGuards() {
+  const r = await api('/api/admin/guards');
+  $('guardBody').innerHTML = r.data.map(g => `<tr>
+    <td><b>${g.name}</b></td><td>${g.dingtalk_mobile}</td>
+    <td>${g.enabled ? '<span class="tag assigned">启用</span>' : '<span class="tag rejected">停用</span>'}</td>
+    <td><button style="padding:2px 8px" onclick="toggleGuard(${g.id})">${g.enabled ? '停用' : '启用'}</button>
+        <button class="danger" style="padding:2px 8px" onclick="delGuard(${g.id},'${g.name}')">删除</button></td>
+  </tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:#999">名单为空，请添加门卫手机号</td></tr>';
+  // 同步时间输入（打开门卫页时也可见）
+  api('/api/admin/settings').then(sr => {
+    if (sr.code === 0) {
+      $('gVisitCancelTime').value = sr.data.visit_cancel_time || '08:00';
+      $('gGuardPushTime').value = sr.data.guard_push_time || '07:30';
+    }
+  });
+}
+async function addGuard() {
+  const r = await api('/api/admin/guards', { method: 'POST', body: { name: $('ngName').value.trim(), dingtalk_mobile: $('ngMobile').value.trim() } });
+  if (r.code === 0) { $('ngName').value = ''; $('ngMobile').value = ''; loadGuards(); } else toast(r.msg);
+}
+async function toggleGuard(id) { await api(`/api/admin/guards/${id}/toggle`, { method: 'POST' }); loadGuards(); }
+async function delGuard(id, name) { if (!confirm(`删除门卫「${name}」？`)) return; await api(`/api/admin/guards/${id}`, { method: 'DELETE' }); loadGuards(); }
 
 // ===== 高管就餐 =====
 async function loadExecs() {

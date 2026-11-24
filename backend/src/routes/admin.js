@@ -383,7 +383,7 @@ router.post('/dept', auth, requireAdmin, async (req, res) => {
 });
 
 // ===== 系统设置（仅管理员）：钉钉应用信息等，推广部署时每家公司在界面各自配置 =====
-const SETTING_KEYS = ['dingtalk_appkey', 'dingtalk_appsecret', 'dingtalk_agent_id', 'dingtalk_webhook', 'dingtalk_secret', 'admin_base_url', 'exec_push_times', 'exec_deadline', 'exec_cancel_deadline'];
+const SETTING_KEYS = ['dingtalk_appkey', 'dingtalk_appsecret', 'dingtalk_agent_id', 'dingtalk_webhook', 'dingtalk_secret', 'admin_base_url', 'exec_push_times', 'exec_deadline', 'exec_cancel_deadline', 'ext_cancel_deadline', 'visit_cancel_time', 'guard_push_time'];
 const SECRET_KEYS = ['dingtalk_appsecret', 'dingtalk_secret'];
 function maskSecret(v) {
   if (!v) return '';
@@ -538,6 +538,41 @@ router.get('/orders/export', async (req, res) => {
   res.setHeader('Content-Disposition', 'attachment; filename=orders.xlsx');
   await wb.xlsx.write(res);
   res.end();
+});
+
+// ========== 来访登记 ==========
+router.get('/visits', auth, async (req, res) => {
+  const { date, status, page, pageSize } = req.query;
+  const size = Math.min(parseInt(pageSize) || 20, 200);
+  const p = Math.max(parseInt(page) || 1, 1);
+  const where = [];
+  const args = [];
+  if (date) { where.push('visit_date=?'); args.push(date); }
+  if (status) { where.push('status=?'); args.push(status); }
+  const w = where.length ? ' WHERE ' + where.join(' AND ') : '';
+  const [rows] = await pool.query(`SELECT * FROM meal_visit${w} ORDER BY id DESC LIMIT ? OFFSET ?`, [...args, size, (p - 1) * size]);
+  const [[{ total }]] = await pool.query(`SELECT COUNT(*) total FROM meal_visit${w}`, args);
+  res.json({ code: 0, data: { rows, total } });
+});
+
+// ========== 门卫名单 ==========
+router.get('/guards', auth, requireAdmin, async (req, res) => {
+  const [rows] = await pool.query('SELECT * FROM meal_guard ORDER BY id');
+  res.json({ code: 0, data: rows });
+});
+router.post('/guards', auth, requireAdmin, async (req, res) => {
+  const { name, dingtalk_mobile } = req.body;
+  if (!name || !/^1[3-9]\d{9}$/.test(dingtalk_mobile || '')) return res.json({ code: 400, msg: '姓名与正确的手机号必填' });
+  await pool.query('INSERT INTO meal_guard (name, dingtalk_mobile) VALUES (?,?)', [name.trim(), dingtalk_mobile]);
+  res.json({ code: 0 });
+});
+router.post('/guards/:id/toggle', auth, requireAdmin, async (req, res) => {
+  await pool.query('UPDATE meal_guard SET enabled = 1 - enabled WHERE id=?', [req.params.id]);
+  res.json({ code: 0 });
+});
+router.delete('/guards/:id', auth, requireAdmin, async (req, res) => {
+  await pool.query('DELETE FROM meal_guard WHERE id=?', [req.params.id]);
+  res.json({ code: 0 });
 });
 
 module.exports = router;

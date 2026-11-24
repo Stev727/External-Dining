@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS meal_order (
   est_amount DECIMAL(10,2) DEFAULT NULL COMMENT '预计金额=人数x单价',
   actual_amount DECIMAL(10,2) DEFAULT NULL COMMENT '真实消费金额',
   actual_remark VARCHAR(200) DEFAULT '',
+  cancelled_at DATETIME DEFAULT NULL COMMENT '外部人员取消时间',
   area_id BIGINT DEFAULT NULL COMMENT '所属区域',
   visit_to VARCHAR(50) DEFAULT '' COMMENT '被访问人',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -159,3 +160,34 @@ CREATE TABLE IF NOT EXISTS meal_exec_push (
   stats VARCHAR(200) DEFAULT '',
   PRIMARY KEY (d, push_time, target_meal)
 ) COMMENT '高管就餐推送日志（按天+时间点+餐别防重复）';
+
+-- 外部人员来访登记（含不就餐纯来访；提交即推门卫+通知被访人确认）
+CREATE TABLE IF NOT EXISTS meal_visit (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  code VARCHAR(8) NOT NULL UNIQUE COMMENT '登记凭证码',
+  openid VARCHAR(64) DEFAULT NULL,
+  visit_date DATE NOT NULL COMMENT '来访日期',
+  arrive_time VARCHAR(5) NOT NULL COMMENT '预计到达时间 HH:MM',
+  name VARCHAR(50) NOT NULL COMMENT '访客姓名',
+  phone VARCHAR(20) NOT NULL COMMENT '访客电话',
+  company VARCHAR(100) NOT NULL COMMENT '工作单位',
+  host_dept VARCHAR(50) NOT NULL COMMENT '被访部门(后台维护下拉)',
+  host_person VARCHAR(50) NOT NULL COMMENT '被访人姓名',
+  host_phone VARCHAR(20) NOT NULL COMMENT '被访人电话(钉钉通知确认)',
+  reason VARCHAR(200) DEFAULT '' COMMENT '来访事由',
+  status VARCHAR(20) NOT NULL DEFAULT 'pending' COMMENT 'pending/confirmed/declined/cancelled',
+  confirm_at DATETIME DEFAULT NULL,
+  cancelled_at DATETIME DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_date (visit_date),
+  INDEX idx_openid (openid)
+) COMMENT '外部人员来访登记';
+
+-- 门卫名单（来访/取消/每日汇总放行通知）
+CREATE TABLE IF NOT EXISTS meal_guard (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  name VARCHAR(50) NOT NULL,
+  dingtalk_mobile VARCHAR(20) NOT NULL,
+  enabled TINYINT NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) COMMENT '门卫名单';
