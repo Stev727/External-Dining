@@ -282,6 +282,15 @@ td { max-width: 180px; word-break: break-all; }
         </div>
       </div>
       <div id="areaCards"></div>
+    </div>
+
+    <!-- 被访部门 -->
+    <div id="tab-dept" style="display:none">
+      <div class="card">
+        <h3>被访部门选项（小程序下拉）</h3>
+        <div class="row"><input id="newDept" placeholder="部门名称" style="width:200px"><button class="primary" onclick="addDept()">添加</button></div>
+        <div id="deptList" class="row"></div>
+      </div>
       <div class="card">
         <h3>区域-部门对应关系 <span class="hint">｜ 来访登记按被访部门自动带出所属区域，通知只发给该区域人员；一个部门只归属一个区域</span></h3>
         <div class="row" id="adEditor">
@@ -292,15 +301,6 @@ td { max-width: 180px; word-break: break-all; }
         </div>
         <table><thead><tr><th>被访部门</th><th>所属区域</th><th>操作</th></tr></thead><tbody id="adBody"></tbody></table>
         <div style="margin-top:10px"><button onclick="saveAreaDepts()">保存映射</button></div>
-      </div>
-    </div>
-
-    <!-- 被访部门 -->
-    <div id="tab-dept" style="display:none">
-      <div class="card">
-        <h3>被访部门选项（小程序下拉）</h3>
-        <div class="row"><input id="newDept" placeholder="部门名称" style="width:200px"><button class="primary" onclick="addDept()">添加</button></div>
-        <div id="deptList" class="row"></div>
       </div>
     </div>
 
@@ -560,16 +560,20 @@ async function loadVisits(opts = {}) {
 }
 function gotoVisitPage(p) { visitPage = Math.max(1, p); loadVisits({ keepPage: true }); }
 
-// ===== 区域-部门对应关系（由 loadAreas 末尾联动加载） =====
+// ===== 区域-部门对应关系（挂在被访部门页，由 loadDepts 末尾联动加载） =====
 let areaDepts = [];    // 区域-部门映射（可编辑副本）
 
 async function loadAreaDepts() {
   const r = await api('/api/admin/area-depts');
-  const deptsCfg = depts.length ? depts : [];
+  // 区域下拉数据：区域页未打开过时兜底拉取
+  if (!areaList.length) {
+    const ar = await api('/api/admin/areas');
+    areaList = (ar.data && ar.data.areas) || [];
+  }
   areaDepts = (r.data || []).map(m => ({ host_dept: m.host_dept, area_id: m.area_id }));
   $('adArea').innerHTML = areaList.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
   // 下拉选项：已配置接待部门 + 映射里已有但配置外的部门
-  const allDepts = [...new Set([...deptsCfg, ...areaDepts.map(m => m.host_dept)])];
+  const allDepts = [...new Set([...depts, ...areaDepts.map(m => m.host_dept)])];
   $('adDept').innerHTML = allDepts.map(d => `<option value="${d}">${d}</option>`).join('');
   renderAreaDepts();
 }
@@ -585,7 +589,7 @@ function renderAreaDepts() {
 function addAreaDept() {
   const dept = $('adDept').value;
   const areaId = parseInt($('adArea').value);
-  if (!dept || !areaId) return toast('请先在「区域与成员」添加区域，并在「被访部门」维护部门');
+  if (!dept || !areaId) return toast('请先在「区域与成员」添加区域，并在上方维护被访部门');
   if (areaDepts.some(m => m.host_dept === dept)) { toast(`部门「${dept}」已存在映射，请直接修改其所属区域`); return; }
   areaDepts.push({ host_dept: dept, area_id: areaId });
   renderAreaDepts();
@@ -1015,7 +1019,6 @@ async function loadAreas() {
       </div>
     </div>`;
   }).join('') || '<div class="card" style="color:#999">暂无区域，请先在上方添加</div>';
-  loadAreaDepts();
 }
 async function addArea() {
   const v = $('newArea').value.trim();
@@ -1043,6 +1046,7 @@ async function loadDepts() {
   depts = r.data;
   $('deptList').innerHTML = depts.map((d, i) =>
     `<span class="tag assigned" style="padding:4px 10px">${d} <button style="background:transparent;color:#a32d2d;border:none;font-size:13px;padding:0" onclick="delDept(${i})">×</button></span>`).join('');
+  loadAreaDepts();  // 区域-部门映射卡片在本页，联动加载
 }
 async function addDept() {
   const v = $('newDept').value.trim();
