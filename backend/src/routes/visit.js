@@ -1,7 +1,7 @@
 const express = require('express');
 const { pool } = require('../db');
 const { verifyVisitToken, nowBJ } = require('../services/visit-push');
-const { notifyVisitConfirmed } = require('../services/dingtalk');
+const { notifyVisitConfirmed, createVisitCalendarEvent } = require('../services/dingtalk');
 
 const router = express.Router();
 
@@ -50,6 +50,8 @@ router.post('/confirm', async (req, res) => {
     await pool.query('UPDATE meal_visit SET status=?, confirm_at=NOW() WHERE id=?', [status, id]);
     const [updated] = await pool.query('SELECT * FROM meal_visit WHERE id=?', [id]);
     notifyVisitConfirmed(updated[0]).catch(e => console.error('[visit-confirm] 门卫通知失败:', e.message)); // 异步，不阻塞
+    // 钉钉日程暂不启用（用户 2026-11-28 决定先不加日程）：createVisitCalendarEvent 保留，需要时恢复下行
+    // if (status === 'confirmed') createVisitCalendarEvent(updated[0]).catch(e => console.error('[visit-confirm] 日程创建失败:', e.message));
 
     res.json({ code: 0, msg: status === 'confirmed' ? '已确认接待' : '已登记为无法接待' });
   } catch (err) {

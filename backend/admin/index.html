@@ -437,13 +437,25 @@ td { max-width: 180px; word-break: break-all; }
     <!-- 门卫名单 -->
     <div id="tab-guard" style="display:none">
       <div class="card">
-        <h3>添加门卫 <span class="hint">｜ 来访登记/取消/每日汇总/就餐取消 均实时推送到以下门卫钉钉</span></h3>
+        <h3>区域-部门对应关系 <span class="hint">｜ 来访登记按被访部门自动带出所属区域，门卫按区域接收通知；一个部门只归属一个区域</span></h3>
+        <div class="row" id="adEditor">
+          <select id="adDept" style="width:220px"></select>
+          <b style="width:30px">→</b>
+          <select id="adArea" style="width:180px"></select>
+          <button class="primary" onclick="addAreaDept()">添加映射</button>
+        </div>
+        <table><thead><tr><th>被访部门</th><th>所属区域</th><th>操作</th></tr></thead><tbody id="adBody"></tbody></table>
+        <div style="margin-top:10px"><button onclick="saveAreaDepts()">保存映射</button></div>
+      </div>
+      <div class="card">
+        <h3>添加门卫 <span class="hint">｜ 来访登记/取消/每日汇总/就餐取消 均实时推送到对应区域门卫的钉钉</span></h3>
         <div class="row">
+          <select id="ngArea" style="width:180px"></select>
           <input id="ngName" placeholder="姓名" style="width:140px">
           <input id="ngMobile" placeholder="钉钉手机号" style="width:160px">
           <button class="primary" onclick="addGuard()">添加</button>
         </div>
-        <table><thead><tr><th>姓名</th><th>钉钉手机号</th><th>状态</th><th>操作</th></tr></thead><tbody id="guardBody"></tbody></table>
+        <table><thead><tr><th>所属区域</th><th>姓名</th><th>钉钉手机号</th><th>状态</th><th>操作</th></tr></thead><tbody id="guardBody"></tbody></table>
       </div>
       <div class="card">
         <h3>通知时间配置</h3>
@@ -575,15 +587,21 @@ async function loadVisits(opts = {}) {
 }
 function gotoVisitPage(p) { visitPage = Math.max(1, p); loadVisits({ keepPage: true }); }
 
-// ===== 门卫名单 =====
+// ===== 门卫名单（按区域挂载） =====
+let guardAreas = [];   // 当前区域列表
+let areaDepts = [];    // 区域-部门映射（可编辑副本）
+
 async function loadGuards() {
   const r = await api('/api/admin/guards');
-  $('guardBody').innerHTML = r.data.map(g => `<tr>
+  guardAreas = r.areas || [];
+  $('ngArea').innerHTML = guardAreas.map(a => `<option value="${a.id}">${a.name}</option>`).join('') || '<option value="">请先到「区域与成员」添加区域</option>';
+  $('guardBody').innerHTML = (r.data || []).map(g => `<tr>
+    <td>${g.area_name || '<span style="color:#b23a3a">未挂区域</span>'}</td>
     <td><b>${g.name}</b></td><td>${g.dingtalk_mobile}</td>
     <td>${g.enabled ? '<span class="tag assigned">启用</span>' : '<span class="tag rejected">停用</span>'}</td>
     <td><button style="padding:2px 8px" onclick="toggleGuard(${g.id})">${g.enabled ? '停用' : '启用'}</button>
         <button class="danger" style="padding:2px 8px" onclick="delGuard(${g.id},'${g.name}')">删除</button></td>
-  </tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:#999">名单为空，请添加门卫手机号</td></tr>';
+  </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:#999">名单为空，请选择区域后添加门卫手机号</td></tr>';
   // 同步时间输入（打开门卫页时也可见）
   api('/api/admin/settings').then(sr => {
     if (sr.code === 0) {
@@ -591,9 +609,43 @@ async function loadGuards() {
       $('gGuardPushTime').value = sr.data.guard_push_time || '07:30';
     }
   });
+  loadAreaDepts();
+}
+
+// ===== 区域-部门对应关系 =====
+async function loadAreaDepts() {
+  const r = await api('/api/admin/area-depts');
+  const deptsCfg = depts.length ? depts : [];
+  areaDepts = (r.data || []).map(m => ({ host_dept: m.host_dept, area_id: m.area_id }));
+  $('adArea').innerHTML = guardAreas.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+  // 下拉选项：已配置接待部门 + 映射里已有但配置外的部门
+  const allDepts = [...new Set([...deptsCfg, ...areaDepts.map(m => m.host_dept)])];
+  $('adDept').innerHTML = allDepts.map(d => `<option value="${d}">${d}</option>`).join('');
+  renderAreaDepts();
+}
+function renderAreaDepts() {
+  $('adBody').innerHTML = areaDepts.map((m, i) => `<tr>
+    <td>${m.host_dept}</td>
+    <td><select onchange="areaDepts[${i}].area_id=parseInt(this.value)" style="width:160px">
+      ${guardAreas.map(a => `<option value="${a.id}" ${a.id === m.area_id ? 'selected' : ''}>${a.name}</option>`).join('')}
+    </select></td>
+    <td><button class="danger" style="padding:2px 8px" onclick="areaDepts.splice(${i},1);renderAreaDepts()">移除</button></td>
+  </tr>`).join('') || '<tr><td colspan="3" style="text-align:center;color:#999">暂无映射，请添加「部门 → 区域」对应关系</td></tr>';
+}
+function addAreaDept() {
+  const dept = $('adDept').value;
+  const areaId = parseInt($('adArea').value);
+  if (!dept || !areaId) return toast('请先在「区域与成员」添加区域，并在「被访部门」维护部门');
+  if (areaDepts.some(m => m.host_dept === dept)) { toast(`部门「${dept}」已存在映射，请直接修改其所属区域`); return; }
+  areaDepts.push({ host_dept: dept, area_id: areaId });
+  renderAreaDepts();
+}
+async function saveAreaDepts() {
+  const r = await api('/api/admin/area-depts', { method: 'POST', body: { items: areaDepts } });
+  if (r.code === 0) toast('区域-部门映射已保存'); else toast(r.msg);
 }
 async function addGuard() {
-  const r = await api('/api/admin/guards', { method: 'POST', body: { name: $('ngName').value.trim(), dingtalk_mobile: $('ngMobile').value.trim() } });
+  const r = await api('/api/admin/guards', { method: 'POST', body: { name: $('ngName').value.trim(), dingtalk_mobile: $('ngMobile').value.trim(), area_id: parseInt($('ngArea').value) } });
   if (r.code === 0) { $('ngName').value = ''; $('ngMobile').value = ''; loadGuards(); } else toast(r.msg);
 }
 async function toggleGuard(id) { await api(`/api/admin/guards/${id}/toggle`, { method: 'POST' }); loadGuards(); }

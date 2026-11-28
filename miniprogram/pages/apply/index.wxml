@@ -134,6 +134,10 @@
         <view>{{vdeptIndex >= 0 ? depts[vdeptIndex] : '请选择被访部门'}}</view>
       </picker>
     </view>
+    <view class="form-item" wx:if="{{vdeptIndex >= 0}}">
+      <view class="form-label">所属区域</view>
+      <view class="area-auto">{{vAreaName || '（未配置，请联系管理员维护区域-部门对应关系）'}}</view>
+    </view>
     <view class="form-item">
       <view class="form-label"><text class="req">*</text>被访人姓名</view>
       <input placeholder="对接人姓名" value="{{vform.host_person}}" data-field="host_person" bindinput="onVisitInput" />

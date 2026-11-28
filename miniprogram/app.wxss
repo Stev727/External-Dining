@@ -45,3 +45,11 @@ page { background: #f5f6f8; font-size: 28rpx; color: #333; }
 .sc-desc { font-size: 24rpx; color: #98a2b3; margin-top: 8rpx; line-height: 1.5; }
 .sc-arrow { font-size: 44rpx; color: #c4cdd8; margin-left: 12rpx; }
 .back-bar { padding: 20rpx 32rpx; color: #185fa5; font-size: 27rpx; }
+
+/* 来访登记：部门自动带出的区域（只读展示） */
+.area-auto {
+  padding: 16rpx 0;
+  color: #185fa5;
+  font-weight: 500;
+  font-size: 28rpx;
+}

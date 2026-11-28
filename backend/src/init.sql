@@ -175,6 +175,7 @@ CREATE TABLE IF NOT EXISTS meal_visit (
   host_person VARCHAR(50) NOT NULL COMMENT '被访人姓名',
   host_phone VARCHAR(20) NOT NULL COMMENT '被访人电话(钉钉通知确认)',
   reason VARCHAR(200) DEFAULT '' COMMENT '来访事由',
+  area_id BIGINT DEFAULT NULL COMMENT '所属区域(按被访部门映射)' ,
   status VARCHAR(20) NOT NULL DEFAULT 'pending' COMMENT 'pending/confirmed/declined/cancelled',
   confirm_at DATETIME DEFAULT NULL,
   cancelled_at DATETIME DEFAULT NULL,
@@ -186,8 +187,21 @@ CREATE TABLE IF NOT EXISTS meal_visit (
 -- 门卫名单（来访/取消/每日汇总放行通知）
 CREATE TABLE IF NOT EXISTS meal_guard (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  area_id BIGINT DEFAULT NULL COMMENT '所属区域(按区域接收通知)',
   name VARCHAR(50) NOT NULL,
   dingtalk_mobile VARCHAR(20) NOT NULL,
   enabled TINYINT NOT NULL DEFAULT 1,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-) COMMENT '门卫名单';
+) COMMENT '区域门卫名单';
+
+-- 区域与被访部门对应关系（来访登记按部门自动路由到区域门卫）
+CREATE TABLE IF NOT EXISTS meal_area_dept (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  area_id BIGINT NOT NULL,
+  host_dept VARCHAR(50) NOT NULL,
+  UNIQUE KEY uk_dept (host_dept)
+) COMMENT '区域与被访部门对应关系';
+
+-- 旧库迁移（MySQL 8 不支持 ADD COLUMN IF NOT EXISTS，逐条执行，先查 information_schema 核实）：
+-- ALTER TABLE meal_guard ADD COLUMN area_id BIGINT DEFAULT NULL COMMENT '所属区域';
+-- ALTER TABLE meal_visit ADD COLUMN area_id BIGINT DEFAULT NULL COMMENT '所属区域';

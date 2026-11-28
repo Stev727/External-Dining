@@ -30,6 +30,8 @@ Page({
     arriveTime: '',
     vform: { name: '', phone: '', company: '', host_person: '', host_phone: '', reason: '' },
     vdeptIndex: -1,
+    areaDeptMap: {},     // 部门 -> {id, name}（来访登记选部门自动带出区域）
+    vAreaName: '',       // 当前被访部门对应的区域名（只读展示）
     submittingVisit: false,
     visitSuccess: false,
     visitCode: ''
@@ -57,7 +59,13 @@ Page({
     app.request({ url: '/api/config' }).then(r => {
       if (r.code === 0) {
         const placeOptions = [{ code: 'unknown', name: '不确定，由管理员分配' }].concat(r.data.places || []);
-        this.setData({ depts: r.data.host_depts || [], areas: r.data.areas || [], placeOptions });
+        const areaDeptMap = {};
+        (r.data.area_dept || []).forEach(m => { areaDeptMap[m.host_dept] = { id: m.area_id, name: m.area_name }; });
+        this.setData({ depts: r.data.host_depts || [], areas: r.data.areas || [], placeOptions, areaDeptMap });
+        // 回显已选部门的区域
+        const curDept = this.data.depts[this.data.vdeptIndex];
+        const m = curDept && areaDeptMap[curDept];
+        this.setData({ vAreaName: m ? m.name : '' });
         if (!(r.data.areas || []).length) {
           wx.showToast({ title: '区域未配置，请联系管理员', icon: 'none' });
         }
@@ -106,7 +114,13 @@ Page({
   onDateChange(e) { this.setData({ dateIndex: +e.detail.value }); },
   onVDateChange(e) { this.setData({ vdateIndex: +e.detail.value }); },
   onArriveChange(e) { this.setData({ arriveTime: e.detail.value }); },
-  onVDeptChange(e) { this.setData({ vdeptIndex: +e.detail.value }); },
+  onVDeptChange(e) {
+    const idx = +e.detail.value;
+    const dept = this.data.depts[idx];
+    const m = dept && this.data.areaDeptMap[dept];
+    this.setData({ vdeptIndex: idx, vAreaName: m ? m.name : '' });
+    if (!m) wx.showToast({ title: '该部门未配置所属区域', icon: 'none' });
+  },
 
   toggleMeal(e) {
     const k = e.currentTarget.dataset.key;
@@ -241,7 +255,7 @@ Page({
 
   againVisit() {
     this.setData({
-      visitSuccess: false, visitCode: '', vdateIndex: 0, arriveTime: '', vdeptIndex: -1,
+      visitSuccess: false, visitCode: '', vdateIndex: 0, arriveTime: '', vdeptIndex: -1, vAreaName: '',
       'vform.host_person': '', 'vform.host_phone': '', 'vform.reason': ''
     });
   }

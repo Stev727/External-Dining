@@ -212,48 +212,18 @@ async function notifyAssignSummary(date) {
   return sendDingtalkMarkdown('订餐分配汇总', text);
 }
 
-// ========== 来访登记 / 取消 / 门卫通知 ==========
-async function guardMobiles() {
+// ========== 来访登记 / 取消 / 门卫通知（按区域路由） ==========
+// 区域门卫：门卫挂在区域下；areaId 缺省时返回空（严格按区域路由）
+async function guardMobiles(areaId) {
   const { pool } = require('../db');
-  const [rows] = await pool.query('SELECT dingtalk_mobile FROM meal_guard WHERE enabled=1');
+  if (!areaId) return [];
+  const [rows] = await pool.query('SELECT dingtalk_mobile FROM meal_guard WHERE area_id=? AND enabled=1', [areaId]);
   return rows.map(r => r.dingtalk_mobile);
-}
-
-// 来访登记提交：实时推门卫（放行预知）+ 通知被访人确认（单聊直达被访人）
-async function notifyVisitNew(visit, confirmLink) {
-  const guards = await guardMobiles();
-  const text = [
-    `### 【外部人员来访 · 放行预告】`,
-    `- 来访日期：**${fmtDate(visit.visit_date)}**`,
-    `- 预计到达：**${visit.arrive_time}**`,
-    `- 访客：**${visit.name}**（${visit.phone}）`,
-    `- 单位：${visit.company}`,
-    `- 被访部门：${visit.host_dept}`,
-    `- 被访人：${visit.host_person}`,
-    `- 来访事由：${visit.reason || '-'}`,
-    `- 凭证码：${visit.code}`,
-    '\n访客到场出示凭证码核对后放行。'
-  ].join('\n');
-  const r1 = guards.length ? await sendDingtalkMarkdown('外部人员来访 · 放行预告', text, guards) : { ok: false, reason: 'no_guard' };
-  // 被访人确认通知
-  const hostText = [
-    `### 【来访确认 · ${visit.name}】`,
-    `- 来访日期：**${fmtDate(visit.visit_date)}**`,
-    `- 预计到达：**${visit.arrive_time}**`,
-    `- 访客：**${visit.name}**（${visit.phone}）`,
-    `- 单位：${visit.company}`,
-    `- 被访部门：${visit.host_dept}`,
-    `- 来访事由：${visit.reason || '-'}`,
-    '\n请确认是否接待该访客：',
-    `\n👉 [点此确认接待 / 无法接待](${confirmLink})`
-  ].join('\n');
-  const r2 = await sendDingtalkMarkdown('来访确认', hostText, [visit.host_phone]);
-  return { guard: r1, host: r2 };
 }
 
 // 就餐订单提交：实时推门卫放行预告（就餐访客自动纳入来访体系，无需重复填来访登记）
 async function notifyOrderNewToGuard(order) {
-  const guards = await guardMobiles();
+  const guards = await guardMobiles(order.area_id);
   if (!guards.length) return { ok: false, reason: 'no_guard' };
   const placeNames = await getPlaces();
   const placeLine = order.assigned_place
@@ -274,9 +244,49 @@ async function notifyOrderNewToGuard(order) {
   return sendDingtalkMarkdown('就餐访客 · 放行预告', text, guards);
 }
 
-// 来访登记取消：推门卫（撤放行）
+// 来访登记提交：推门卫（按部门映射出的区域路由）+ 被访人确认链接
+async function notifyVisitNew(visit, confirmLink) {
+  const guards = await guardMobiles(visit.area_id);
+  const results = {};
+  if (guards.length) {
+    const text = [
+      `### 【来访登记 · 放行预告】`,
+      `- 来访日期：**${fmtDate(visit.visit_date)}**`,
+      `- 预计到达：**${visit.arrive_time}**`,
+      `- 访客：**${visit.name}**（${visit.phone}）`,
+      `- 单位：${visit.company || '-'}`,
+      `- 被访部门：${visit.host_dept} / 被访人：${visit.host_person}`,
+      `- 人数：**${visit.headcount || 1}**`,
+      `- 凭证码：${visit.code}`,
+      '\n访客到场出示凭证码核对后放行；被访人确认后会有后续通知。'
+    ].join('\n');
+    results.guard = await sendDingtalkMarkdown('来访登记 · 放行预告', text, guards);
+  } else {
+    console.warn(`[dingtalk] 来访登记区域门卫为空（area_id=${visit.area_id}），门卫通知跳过`);
+  }
+  // 被访人确认通知（手机号缺失或无效时静默跳过）
+  if (visit.host_phone) {
+    const hostText = [
+      `### 【来访确认请求】`,
+      `- 来访日期：**${fmtDate(visit.visit_date)}**`,
+      `- 预计到达：**${visit.arrive_time}**`,
+      `- 访客：**${visit.name}**（${visit.company || '外部人员'}，${visit.phone}）`,
+      `- 人数：**${visit.headcount || 1}**`,
+      '',
+      `请确认是否接待该访客：`,
+      ``,
+      `[👉 点击确认接待](${confirmLink})`,
+      ``,
+      `确认后系统将自动为您创建来访接待日程，并通知门卫做好放行准备。`
+    ].join('\n');
+    results.host = await sendDingtalkMarkdown('来访确认请求', hostText, [visit.host_phone]);
+  }
+  return results;
+}
+
+// 来访登记取消：推门卫（撤放行，按区域路由）
 async function notifyVisitCancel(visit) {
-  const guards = await guardMobiles();
+  const guards = await guardMobiles(visit.area_id);
   if (!guards.length) return { ok: false, reason: 'no_guard' };
   const text = [
     `### 【来访取消 · 请勿放行】`,
@@ -312,7 +322,7 @@ async function notifyOrderCancel(order, areaName) {
       results.area = await sendDingtalkMarkdown(`外部人员取消就餐 · ${areaName}`, text, ats);
     }
   }
-  const guards = await guardMobiles();
+  const guards = await guardMobiles(order.area_id);
   if (guards.length) {
     const text = [
       `### 【就餐取消 · 名单更新】`,
@@ -327,9 +337,9 @@ async function notifyOrderCancel(order, areaName) {
   return results;
 }
 
-// 被访人确认结果更新门卫（确认接待后实时知会，便于放行判断）
+// 被访人确认结果更新门卫（确认接待后实时知会，便于放行判断，按区域路由）
 async function notifyVisitConfirmed(visit) {
-  const guards = await guardMobiles();
+  const guards = await guardMobiles(visit.area_id);
   if (!guards.length) return { ok: false, reason: 'no_guard' };
   const stText = visit.status === 'confirmed' ? '✅ 被访人已确认接待' : '❌ 被访人确认无法接待';
   const text = [
@@ -344,4 +354,41 @@ async function notifyVisitConfirmed(visit) {
   return sendDingtalkMarkdown('来访确认结果', text, guards);
 }
 
-module.exports = { notifyNewOrder, notifyAssignSummary, sendDingtalkMarkdown, notifyVisitNew, notifyVisitCancel, notifyOrderCancel, notifyVisitConfirmed, notifyOrderNewToGuard, guardMobiles };
+// 被访人确认接待后：创建钉钉日程（写入被访人个人日历）
+async function createVisitCalendarEvent(visit) {
+  try {
+    const token = await getDingToken();
+    if (!token || !visit.host_phone) return { ok: false, reason: 'not_configured' };
+    const hostUid = await mobileToUserid(token, visit.host_phone);
+    if (!hostUid) return { ok: false, reason: 'no_userid' };
+    const body = {
+      calendarType: 'primary',
+      organizer: { userId: hostUid },
+      title: `来访接待：${visit.name}（${visit.company || '外部人员'}）`,
+      start: { date: `${visit.visit_date} ${visit.arrive_time}`, timeZone: 'Asia/Shanghai' },
+      end: { date: `${visit.visit_date} 23:59`, timeZone: 'Asia/Shanghai' },
+      isAllDay: false,
+      description: [
+        `访客：${visit.name}（${visit.phone}），单位：${visit.company || '-'}`,
+        `人数：${visit.headcount || 1}`,
+        `被访部门：${visit.host_dept}`,
+        `凭证码：${visit.code}`,
+        `—— 来自中坚科技访客管理系统，访客到场核对凭证码后放行。`
+      ].join('\n')
+    };
+    const { data } = await axios.post(
+      `https://api.dingtalk.com/v1.0/users/${hostUid}/calendar/events`,
+      body,
+      { headers: { 'x-acs-dingtalk-access-token': token }, timeout: 8000 }
+    );
+    console.log('[dingtalk] 日程创建成功:', data.id || data);
+    return { ok: true, eventId: data.id };
+  } catch (e) {
+    const resp = e.response && e.response.data;
+    console.error('[dingtalk] 创建日程失败', e.message, resp ? JSON.stringify(resp) : '');
+    // 权限未开通等失败不阻断主流程
+    return { ok: false, reason: resp ? (resp.message || 'failed') : e.message };
+  }
+}
+
+module.exports = { notifyNewOrder, notifyAssignSummary, sendDingtalkMarkdown, notifyVisitNew, notifyVisitCancel, notifyOrderCancel, notifyVisitConfirmed, notifyOrderNewToGuard, guardMobiles, createVisitCalendarEvent };

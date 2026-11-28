@@ -555,15 +555,18 @@ router.get('/visits', auth, async (req, res) => {
   res.json({ code: 0, data: { rows, total } });
 });
 
-// ========== 门卫名单 ==========
+// ========== 门卫名单（按区域挂载） ==========
 router.get('/guards', auth, requireAdmin, async (req, res) => {
-  const [rows] = await pool.query('SELECT * FROM meal_guard ORDER BY id');
-  res.json({ code: 0, data: rows });
+  const [rows] = await pool.query(
+    `SELECT g.*, a.name AS area_name FROM meal_guard g LEFT JOIN meal_area a ON a.id=g.area_id ORDER BY g.id`);
+  const [areas] = await pool.query('SELECT id, name FROM meal_area WHERE enabled=1 ORDER BY sort, id');
+  res.json({ code: 0, data: rows, areas });
 });
 router.post('/guards', auth, requireAdmin, async (req, res) => {
-  const { name, dingtalk_mobile } = req.body;
+  const { name, dingtalk_mobile, area_id } = req.body;
   if (!name || !/^1[3-9]\d{9}$/.test(dingtalk_mobile || '')) return res.json({ code: 400, msg: '姓名与正确的手机号必填' });
-  await pool.query('INSERT INTO meal_guard (name, dingtalk_mobile) VALUES (?,?)', [name.trim(), dingtalk_mobile]);
+  if (!area_id) return res.json({ code: 400, msg: '请选择所属区域' });
+  await pool.query('INSERT INTO meal_guard (name, dingtalk_mobile, area_id) VALUES (?,?,?)', [name.trim(), dingtalk_mobile, area_id]);
   res.json({ code: 0 });
 });
 router.post('/guards/:id/toggle', auth, requireAdmin, async (req, res) => {
@@ -573,6 +576,35 @@ router.post('/guards/:id/toggle', auth, requireAdmin, async (req, res) => {
 router.delete('/guards/:id', auth, requireAdmin, async (req, res) => {
   await pool.query('DELETE FROM meal_guard WHERE id=?', [req.params.id]);
   res.json({ code: 0 });
+});
+
+// ========== 区域-部门对应关系 ==========
+router.get('/area-depts', auth, requireAdmin, async (req, res) => {
+  const [rows] = await pool.query(
+    `SELECT m.*, a.name AS area_name FROM meal_area_dept m LEFT JOIN meal_area a ON a.id=m.area_id ORDER BY m.id`);
+  const [areas] = await pool.query('SELECT id, name FROM meal_area WHERE enabled=1 ORDER BY sort, id');
+  res.json({ code: 0, data: rows, areas });
+});
+// 批量保存：{ items: [{host_dept, area_id}] } —— 全量覆盖式保存
+router.post('/area-depts', auth, requireAdmin, async (req, res) => {
+  const items = Array.isArray(req.body.items) ? req.body.items : [];
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.query('DELETE FROM meal_area_dept');
+    for (const it of items) {
+      const dept = (it.host_dept || '').trim();
+      if (!dept || !it.area_id) continue;
+      await conn.query('INSERT INTO meal_area_dept (host_dept, area_id) VALUES (?,?) ON DUPLICATE KEY UPDATE area_id=VALUES(area_id)', [dept, it.area_id]);
+    }
+    await conn.commit();
+    res.json({ code: 0 });
+  } catch (e) {
+    await conn.rollback();
+    res.json({ code: 500, msg: e.message });
+  } finally {
+    conn.release();
+  }
 });
 
 module.exports = router;

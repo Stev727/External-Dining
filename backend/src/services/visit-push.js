@@ -64,56 +64,65 @@ async function guardPushTick() {
 }
 
 async function pushGuardDaily(today, pushTime) {
-  const guards = await guardMobiles();
-  const mark = async stats => {
-    await pool.query(
-      `INSERT INTO meal_exec_push (d, push_time, target_meal, target_date, pushed_at, stats) VALUES (?,?,?,?,NOW(),?)
-       ON DUPLICATE KEY UPDATE pushed_at=NOW(), stats=VALUES(stats)`,
-      [bjToday(), pushTime, 'guard', today, stats]
-    );
-  };
-  if (!guards.length) { await mark('门卫名单为空，未推送'); return { ok: true, skipped: 'no_guard' }; }
+  // 门卫按区域挂载：先取区域表，按区域分组推送各自名单
+  const { pool: areaPool } = require('../db');
+  const [areas] = await areaPool.query('SELECT id, name FROM meal_area');
+  if (!areas.length) { await mark(today, pushTime, '未配置任何区域，未推送'); return { ok: true, skipped: 'no_area' }; }
 
-  const [visits] = await pool.query(
+  const [visits] = await areaPool.query(
     `SELECT * FROM meal_visit WHERE visit_date=? AND status != 'cancelled' ORDER BY arrive_time`, [today]);
-  const [orders] = await pool.query(
+  const [orders] = await areaPool.query(
     `SELECT * FROM meal_order WHERE meal_date=? AND status IN ('pending','assigned') ORDER BY id`, [today]);
   const places = await getPlaces();
 
-  let n = 0;
-  const lines = [];
-  if (visits.length) {
-    lines.push(`#### 一、来访登记（${visits.length} 人）`);
-    for (const v of visits) {
-      n++;
-      const st = v.status === 'confirmed' ? '✅被访人已确认' : v.status === 'declined' ? '❌被访人无法接待' : '⏳待被访人确认';
-      lines.push(`- **${v.arrive_time}** ${v.name}（${v.company}，${v.phone}）→ ${v.host_dept}/${v.host_person} ｜ 事由：${v.reason || '-'} ｜ ${st} ｜ 凭证码 ${v.code}`);
+  // 按区域分组（未映射到区域的记录归入「未分配区域」，若有门卫挂在空区域则不推）
+  const byArea = new Map(areas.map(a => [a.id, { name: a.name, visits: [], orders: [] }]));
+  const unmatched = [];
+  for (const v of visits) (byArea.get(v.area_id) || unmatched).visits.push(v);
+  for (const o of orders) (byArea.get(o.area_id) || unmatched).orders.push(o);
+
+  let total = 0, pushedAreas = 0, skippedNoGuard = 0;
+  for (const [areaId, g] of byArea) {
+    const n = g.visits.length + g.orders.length;
+    if (!n) continue;
+    total += n;
+    const guards = await guardMobiles(areaId);
+    if (!guards.length) {
+      skippedNoGuard++;
+      console.warn(`[guard-push] 区域「${g.name}」门卫名单为空，${n} 位访客汇总未推送`);
+      continue;
     }
-  }
-  if (orders.length) {
-    lines.push(`#### 二、就餐访客`);
-    const byDept = {};
-    for (const o of orders) {
-      n++;
-      const key = o.host_dept;
-      (byDept[key] = byDept[key] || []).push(o);
-    }
-    for (const [dept, list] of Object.entries(byDept)) {
-      for (const o of list) {
-        const place = o.assigned_place ? (places[o.assigned_place] || o.assigned_place) : '待分配';
-        lines.push(`- ${MEAL_NAME[o.meal_type.split(',')[0]] || o.meal_type} ${o.name}（${o.company}，${o.phone}）→ ${dept} ｜ ${o.headcount} 人 ｜ 地点：${place} ｜ 凭证码 ${o.query_code}`);
+    const lines = [];
+    if (g.visits.length) {
+      lines.push(`#### 一、来访登记（${g.visits.length} 人）`);
+      for (const v of g.visits) {
+        const st = v.status === 'confirmed' ? '✅被访人已确认' : v.status === 'declined' ? '❌被访人无法接待' : '⏳待被访人确认';
+        lines.push(`- **${v.arrive_time}** ${v.name}（${v.company}，${v.phone}）→ ${v.host_dept}/${v.host_person} ｜ 事由：${v.reason || '-'} ｜ ${st} ｜ 凭证码 ${v.code}`);
       }
     }
+    if (g.orders.length) {
+      lines.push(`#### 二、就餐访客（${g.orders.length} 单）`);
+      for (const o of g.orders) {
+        const place = o.assigned_place ? (places[o.assigned_place] || o.assigned_place) : '待分配';
+        lines.push(`- ${MEAL_NAME[o.meal_type.split(',')[0]] || o.meal_type} ${o.name}（${o.company}，${o.phone}）→ ${o.host_dept} ｜ ${o.headcount} 人 ｜ 地点：${place} ｜ 凭证码 ${o.query_code}`);
+      }
+    }
+    const text = [`### 【今日来访名单 · ${g.name}】${fmtD2(today)}`, `共 ${n} 位访客`, ...lines,
+      '\n访客到场请核对姓名/凭证码后放行；名单如有变动会实时推送更新。'].join('\n');
+    await sendDingtalkMarkdown(`今日来访名单 ${today}`, text, guards);
+    pushedAreas++;
   }
-  if (!n) {
-    await mark('今日无来访/就餐访客');
-    return { ok: true, skipped: 'no_visitor' };
-  }
-  const text = [`### 【今日来访名单 · 门卫放行参考】${fmtD2(today)}`, `共 ${n} 位访客`, ...lines,
-    '\n访客到场请核对姓名/凭证码后放行；名单如有变动会实时推送更新。'].join('\n');
-  const r = await sendDingtalkMarkdown(`今日来访名单 ${today}`, text, guards);
-  await mark(`来访${visits.length}+就餐${orders.length}人：成功推送`);
-  return { ok: true, visits: visits.length, orders: orders.length };
+
+  const stats = `共${total}位访客：${pushedAreas}个区域推送成功${skippedNoGuard ? `，${skippedNoGuard}个区域门卫为空跳过` : ''}`;
+  await mark(today, pushTime, stats);
+  return { ok: true, total, pushedAreas, skippedNoGuard };
+}
+async function mark(today, pushTime, stats) {
+  await pool.query(
+    `INSERT INTO meal_exec_push (d, push_time, target_meal, target_date, pushed_at, stats) VALUES (?,?,?,?,NOW(),?)
+     ON DUPLICATE KEY UPDATE pushed_at=NOW(), stats=VALUES(stats)`,
+    [bjToday(), pushTime, 'guard', today, stats]
+  );
 }
 function bjToday() { return nowBJ().slice(0, 10); }
 function fmtD2(d) {
