@@ -35,3 +35,13 @@ page { background: #f5f6f8; font-size: 28rpx; color: #333; }
 .qtab { display: flex; gap: 16rpx; padding: 24rpx 24rpx 0; }
 .qtab view { flex: 1; text-align: center; padding: 16rpx 0; border-radius: 12rpx; background: #e4e9f0; color: #666; font-size: 28rpx; }
 .qtab view.on { background: #185fa5; color: #fff; font-weight: 500; }
+.select-wrap { padding: 60rpx 40rpx; }
+.select-title { text-align: center; font-size: 38rpx; font-weight: 600; color: #1f2a3d; }
+.select-sub { text-align: center; font-size: 26rpx; color: #98a2b3; margin: 14rpx 0 50rpx; }
+.select-card { display: flex; align-items: center; background: #fff; border-radius: 20rpx; padding: 40rpx 32rpx; margin-bottom: 28rpx; box-shadow: 0 2rpx 12rpx rgba(30,50,80,.06); }
+.sc-icon { font-size: 56rpx; margin-right: 28rpx; }
+.sc-body { flex: 1; }
+.sc-title { font-size: 32rpx; font-weight: 600; color: #1f2a3d; }
+.sc-desc { font-size: 24rpx; color: #98a2b3; margin-top: 8rpx; line-height: 1.5; }
+.sc-arrow { font-size: 44rpx; color: #c4cdd8; margin-left: 12rpx; }
+.back-bar { padding: 20rpx 32rpx; color: #185fa5; font-size: 27rpx; }

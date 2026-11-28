@@ -7,6 +7,7 @@ const MEALS = [
 
 Page({
   data: {
+    step: 'select', // select=选择入口 form=表单填写
     mode: 'meal', // meal=就餐填报 visit=来访登记
     meals: MEALS,
     dates: [],
@@ -66,6 +67,14 @@ Page({
     if (u && (u.name || u.phone)) {
       this.setData({ 'form.name': u.name, 'form.phone': u.phone, 'vform.name': u.name, 'vform.phone': u.phone });
     }
+  },
+
+  chooseMode(e) {
+    this.setData({ mode: e.currentTarget.dataset.mode, step: 'form', success: false, visitSuccess: false });
+  },
+
+  backToSelect() {
+    this.setData({ step: 'select', success: false, visitSuccess: false });
   },
 
   switchMode(e) {

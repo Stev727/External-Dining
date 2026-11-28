@@ -116,7 +116,9 @@ router.post('/order', auth, async (req, res) => {
     await pool.query('UPDATE wx_user SET name=?, phone=? WHERE openid=?', [name, phone, openid]);
 
     const [rows] = await pool.query('SELECT * FROM meal_order WHERE id=?', [r.insertId]);
-    notifyNewOrder(rows[0]); // 异步，不阻塞响应
+    notifyNewOrder(rows[0]); // 异步，不阻塞响应（区域成员分配通知）
+    const { notifyOrderNewToGuard } = require('../services/dingtalk');
+    notifyOrderNewToGuard(rows[0]).catch(e => console.error('[order-guard] 通知异常:', e.message)); // 异步：门卫放行预告
     if (selfPlace && openid) {
       // 自选地点即视为分配完成，当场推送订阅消息（异步）
       const { sendSubscribeMessage, buildAssignMsg } = require('../services/wechat');

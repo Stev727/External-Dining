@@ -251,6 +251,29 @@ async function notifyVisitNew(visit, confirmLink) {
   return { guard: r1, host: r2 };
 }
 
+// 就餐订单提交：实时推门卫放行预告（就餐访客自动纳入来访体系，无需重复填来访登记）
+async function notifyOrderNewToGuard(order) {
+  const guards = await guardMobiles();
+  if (!guards.length) return { ok: false, reason: 'no_guard' };
+  const placeNames = await getPlaces();
+  const placeLine = order.assigned_place
+    ? `- 就餐地点：**${placeNames[order.assigned_place] || order.assigned_place}**`
+    : '- 就餐地点：待管理员分配';
+  const text = [
+    `### 【就餐访客 · 放行预告】`,
+    `- 用餐日期：**${fmtDate(order.meal_date)}**`,
+    `- 餐别：**${fmtMealType(order.meal_type)}**`,
+    `- 访客：**${order.name}**（${order.phone}）`,
+    `- 单位：${order.company}`,
+    `- 被访部门：${order.host_dept}`,
+    `- 人数：**${order.headcount}**`,
+    placeLine,
+    `- 凭证码：${order.query_code}`,
+    '\n访客到场出示凭证码核对后放行。'
+  ].join('\n');
+  return sendDingtalkMarkdown('就餐访客 · 放行预告', text, guards);
+}
+
 // 来访登记取消：推门卫（撤放行）
 async function notifyVisitCancel(visit) {
   const guards = await guardMobiles();
@@ -321,4 +344,4 @@ async function notifyVisitConfirmed(visit) {
   return sendDingtalkMarkdown('来访确认结果', text, guards);
 }
 
-module.exports = { notifyNewOrder, notifyAssignSummary, sendDingtalkMarkdown, notifyVisitNew, notifyVisitCancel, notifyOrderCancel, notifyVisitConfirmed, guardMobiles };
+module.exports = { notifyNewOrder, notifyAssignSummary, sendDingtalkMarkdown, notifyVisitNew, notifyVisitCancel, notifyOrderCancel, notifyVisitConfirmed, notifyOrderNewToGuard, guardMobiles };
