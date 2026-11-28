@@ -357,11 +357,12 @@ router.delete('/areas/:id', auth, requireAdmin, async (req, res) => {
   res.json({ code: 0 });
 });
 router.post('/areas/:id/members', auth, requireAdmin, async (req, res) => {
-  const { name, dingtalk_mobile } = req.body;
+  const { name, dingtalk_mobile, role } = req.body;
   if (!name || !/^1[3-9]\d{9}$/.test(dingtalk_mobile || '')) return res.json({ code: 400, msg: '姓名和钉钉手机号必填' });
+  const r_ = ['staff', 'guard'].includes(role) ? role : 'staff';
   const [area] = await pool.query('SELECT id FROM meal_area WHERE id=? AND enabled=1', [req.params.id]);
   if (!area.length) return res.json({ code: 400, msg: '区域不存在' });
-  await pool.query('INSERT INTO meal_area_member (area_id, name, dingtalk_mobile) VALUES (?,?,?)', [req.params.id, name, dingtalk_mobile]);
+  await pool.query('INSERT INTO meal_area_member (area_id, name, dingtalk_mobile, role) VALUES (?,?,?,?)', [req.params.id, name, dingtalk_mobile, r_]);
   res.json({ code: 0 });
 });
 router.delete('/areas/members/:mid', auth, requireAdmin, async (req, res) => {
@@ -555,30 +556,8 @@ router.get('/visits', auth, async (req, res) => {
   res.json({ code: 0, data: { rows, total } });
 });
 
-// ========== 门卫名单（按区域挂载） ==========
-router.get('/guards', auth, requireAdmin, async (req, res) => {
-  const [rows] = await pool.query(
-    `SELECT g.*, a.name AS area_name FROM meal_guard g LEFT JOIN meal_area a ON a.id=g.area_id ORDER BY g.id`);
-  const [areas] = await pool.query('SELECT id, name FROM meal_area WHERE enabled=1 ORDER BY sort, id');
-  res.json({ code: 0, data: rows, areas });
-});
-router.post('/guards', auth, requireAdmin, async (req, res) => {
-  const { name, dingtalk_mobile, area_id } = req.body;
-  if (!name || !/^1[3-9]\d{9}$/.test(dingtalk_mobile || '')) return res.json({ code: 400, msg: '姓名与正确的手机号必填' });
-  if (!area_id) return res.json({ code: 400, msg: '请选择所属区域' });
-  await pool.query('INSERT INTO meal_guard (name, dingtalk_mobile, area_id) VALUES (?,?,?)', [name.trim(), dingtalk_mobile, area_id]);
-  res.json({ code: 0 });
-});
-router.post('/guards/:id/toggle', auth, requireAdmin, async (req, res) => {
-  await pool.query('UPDATE meal_guard SET enabled = 1 - enabled WHERE id=?', [req.params.id]);
-  res.json({ code: 0 });
-});
-router.delete('/guards/:id', auth, requireAdmin, async (req, res) => {
-  await pool.query('DELETE FROM meal_guard WHERE id=?', [req.params.id]);
-  res.json({ code: 0 });
-});
-
 // ========== 区域-部门对应关系 ==========
+// （门卫/行政人员统一挂在 meal_area_member，role 区分，不再单独维护门卫表）
 router.get('/area-depts', auth, requireAdmin, async (req, res) => {
   const [rows] = await pool.query(
     `SELECT m.*, a.name AS area_name FROM meal_area_dept m LEFT JOIN meal_area a ON a.id=m.area_id ORDER BY m.id`);

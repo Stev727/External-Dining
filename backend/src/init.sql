@@ -70,10 +70,11 @@ CREATE TABLE IF NOT EXISTS meal_area_member (
   area_id BIGINT NOT NULL,
   name VARCHAR(50) NOT NULL,
   dingtalk_mobile VARCHAR(20) NOT NULL,
+  role VARCHAR(10) NOT NULL DEFAULT 'staff' COMMENT '角色: staff=行政人员(订餐通知) guard=门卫(放行/汇总)',
   enabled TINYINT NOT NULL DEFAULT 1,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_area (area_id)
-) COMMENT '区域成员';
+) COMMENT '区域人员（行政人员/门卫统一挂区域，role 区分）';
 
 -- 引导路线图（一地点多行图片；进入说明按地点存 sort=0 行的 entry_desc）
 CREATE TABLE IF NOT EXISTS meal_route_map (
@@ -205,3 +206,5 @@ CREATE TABLE IF NOT EXISTS meal_area_dept (
 -- 旧库迁移（MySQL 8 不支持 ADD COLUMN IF NOT EXISTS，逐条执行，先查 information_schema 核实）：
 -- ALTER TABLE meal_guard ADD COLUMN area_id BIGINT DEFAULT NULL COMMENT '所属区域';
 -- ALTER TABLE meal_visit ADD COLUMN area_id BIGINT DEFAULT NULL COMMENT '所属区域';
+-- ALTER TABLE meal_area_member ADD COLUMN role VARCHAR(10) NOT NULL DEFAULT 'staff' COMMENT '角色: staff/guard';
+-- INSERT INTO meal_area_member (area_id, name, dingtalk_mobile, role, enabled) SELECT area_id, name, dingtalk_mobile, 'guard', enabled FROM meal_guard;  -- 旧门卫数据并入区域人员

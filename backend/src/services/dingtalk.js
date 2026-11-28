@@ -163,12 +163,12 @@ async function notifyNewOrder(order) {
     console.warn('[dingtalk] 订单未带区域，跳过通知');
     return { ok: false, reason: 'no_area' };
   }
-  const [members] = await pool.query('SELECT name, dingtalk_mobile FROM meal_area_member WHERE area_id=? AND enabled=1', [order.area_id]);
+  const [members] = await pool.query("SELECT name, dingtalk_mobile FROM meal_area_member WHERE area_id=? AND role='staff' AND enabled=1", [order.area_id]);
   const [areas] = await pool.query('SELECT name FROM meal_area WHERE id=?', [order.area_id]);
   const areaName = areas[0]?.name || '未知区域';
   const ats = members.map(m => m.dingtalk_mobile);
   if (!ats.length) {
-    console.warn(`[dingtalk] 区域「${areaName}」暂无成员，通知跳过`);
+    console.warn(`[dingtalk] 区域「${areaName}」暂无行政人员，通知跳过`);
     return { ok: false, reason: 'no_members' };
   }
   // 管理端地址：优先配置表/环境变量（正式环境时配置公网地址即可）
@@ -213,11 +213,11 @@ async function notifyAssignSummary(date) {
 }
 
 // ========== 来访登记 / 取消 / 门卫通知（按区域路由） ==========
-// 区域门卫：门卫挂在区域下；areaId 缺省时返回空（严格按区域路由）
+// 区域人员统一挂在 meal_area_member（role: staff=行政人员 guard=门卫）
 async function guardMobiles(areaId) {
   const { pool } = require('../db');
   if (!areaId) return [];
-  const [rows] = await pool.query('SELECT dingtalk_mobile FROM meal_guard WHERE area_id=? AND enabled=1', [areaId]);
+  const [rows] = await pool.query("SELECT dingtalk_mobile FROM meal_area_member WHERE area_id=? AND role='guard' AND enabled=1", [areaId]);
   return rows.map(r => r.dingtalk_mobile);
 }
 
@@ -305,7 +305,7 @@ async function notifyOrderCancel(order, areaName) {
   const { pool } = require('../db');
   const results = {};
   if (order.area_id) {
-    const [members] = await pool.query('SELECT name, dingtalk_mobile FROM meal_area_member WHERE area_id=? AND enabled=1', [order.area_id]);
+    const [members] = await pool.query("SELECT name, dingtalk_mobile FROM meal_area_member WHERE area_id=? AND role='staff' AND enabled=1", [order.area_id]);
     const ats = members.map(m => m.dingtalk_mobile);
     if (ats.length) {
       const text = [
