@@ -201,16 +201,16 @@ router.get('/visit/my', auth, async (req, res) => {
 
 // 公开配置（接待部门/区域选项等）
 router.get('/config', async (req, res) => {
-  const depts = await getConfig('host_depts');
+  const raw = await getConfig('host_depts');
   let list = [];
-  try { list = JSON.parse(depts || '[]'); } catch (e) { /* ignore */ }
-  const [areas] = await pool.query('SELECT id, name FROM meal_area WHERE enabled=1 ORDER BY sort, id');
+  try { list = JSON.parse(raw || '[]'); } catch (e) { /* ignore */ }
+  // 部门自带区域属性 [{name, area_id}]；补区域名便于小程序只读展示
+  const [areas] = await pool.query('SELECT id, name FROM meal_area WHERE enabled=1');
+  const areaName = Object.fromEntries(areas.map(a => [a.id, a.name]));
+  const depts = list.map(d => typeof d === 'string' ? { name: d, area_id: null, area_name: '' } : { name: d.name, area_id: d.area_id, area_name: areaName[d.area_id] || '' });
+  const [ar] = await pool.query('SELECT id, name FROM meal_area WHERE enabled=1 ORDER BY sort, id');
   const [places] = await pool.query('SELECT code, name FROM meal_place WHERE enabled=1 ORDER BY sort, id');
-  // 部门 → 区域映射（来访登记选部门后自动带出所属区域）
-  const [mapping] = await pool.query(
-    `SELECT m.host_dept, m.area_id, a.name AS area_name FROM meal_area_dept m JOIN meal_area a ON a.id=m.area_id WHERE a.enabled=1`
-  );
-  res.json({ code: 0, data: { host_depts: list, areas, places, area_dept: mapping } });
+  res.json({ code: 0, data: { host_depts: depts, areas: ar, places } });
 });
 
 // ========== 来访登记（含纯来访，不就餐） ==========
@@ -238,11 +238,14 @@ router.post('/visit', auth, async (req, res) => {
       return res.json({ code: 409, msg: `该手机号 ${visit_date} 已登记来访（登记码 ${dup[0].code}），如需修改请先取消原登记`, data: { duplicate: true } });
     }
 
-    // 按被访部门映射所属区域（区域化门卫路由的依据）
-    const [areaMap] = await pool.query('SELECT area_id FROM meal_area_dept WHERE host_dept=? LIMIT 1', [host_dept]);
-    const areaId = areaMap.length ? areaMap[0].area_id : null;
+    // 按被访部门从配置取所属区域（部门自带区域属性，单一数据源）
+    const raw = await getConfig('host_depts');
+    let deptCfg = [];
+    try { deptCfg = JSON.parse(raw || '[]'); } catch (e) { /* ignore */ }
+    const hit = deptCfg.find(d => (typeof d === 'string' ? d : d.name) === host_dept);
+    const areaId = hit && typeof hit === 'object' ? hit.area_id : null;
     if (!areaId) {
-      return res.json({ code: 400, msg: `部门「${host_dept}」未配置所属区域，请联系管理员在后台维护区域与部门对应关系` });
+      return res.json({ code: 400, msg: `部门「${host_dept}」未设置所属区域，请联系管理员在后台「被访部门」中为该部门选择区域` });
     }
 
     const [r] = await pool.query(

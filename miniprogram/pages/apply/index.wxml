@@ -2,19 +2,19 @@
 <view wx:if="{{step === 'select'}}" class="select-wrap">
   <view class="select-title">请选择服务类型</view>
   <view class="select-sub">根据您的来访目的选择对应服务</view>
-  <view class="select-card" data-mode="meal" bindtap="chooseMode">
-    <view class="sc-icon">🍱</view>
-    <view class="sc-body">
-      <view class="sc-title">食堂就餐</view>
-      <view class="sc-desc">外部人员在公司食堂用餐，填报后获取就餐地点与路线指引</view>
-    </view>
-    <view class="sc-arrow">›</view>
-  </view>
   <view class="select-card" data-mode="visit" bindtap="chooseMode">
     <view class="sc-icon">🏢</view>
     <view class="sc-body">
       <view class="sc-title">来访登记</view>
       <view class="sc-desc">来公司拜访/办事（不必用餐），登记后通知门卫放行与被访人确认</view>
+    </view>
+    <view class="sc-arrow">›</view>
+  </view>
+  <view class="select-card" data-mode="meal" bindtap="chooseMode">
+    <view class="sc-icon">🍱</view>
+    <view class="sc-body">
+      <view class="sc-title">食堂就餐</view>
+      <view class="sc-desc">外部人员在公司食堂用餐，填报后获取就餐地点与路线指引</view>
     </view>
     <view class="sc-arrow">›</view>
   </view>
@@ -63,8 +63,8 @@
     </view>
     <view class="form-item">
       <view class="form-label"><text class="req">*</text>被访部门</view>
-      <picker range="{{depts}}" value="{{deptIndex}}" bindchange="onDeptChange">
-        <view>{{deptIndex >= 0 ? depts[deptIndex] : '请选择被访部门'}}</view>
+      <picker range="{{depts}}" range-key="name" value="{{deptIndex}}" bindchange="onDeptChange">
+        <view>{{deptIndex >= 0 ? depts[deptIndex].name : '请选择被访部门'}}</view>
       </picker>
     </view>
     <view class="form-item">
@@ -130,8 +130,8 @@
     </view>
     <view class="form-item">
       <view class="form-label"><text class="req">*</text>被访部门</view>
-      <picker range="{{depts}}" value="{{vdeptIndex}}" bindchange="onVDeptChange">
-        <view>{{vdeptIndex >= 0 ? depts[vdeptIndex] : '请选择被访部门'}}</view>
+      <picker range="{{depts}}" range-key="name" value="{{vdeptIndex}}" bindchange="onVDeptChange">
+        <view>{{vdeptIndex >= 0 ? depts[vdeptIndex].name : '请选择被访部门'}}</view>
       </picker>
     </view>
     <view class="form-item" wx:if="{{vdeptIndex >= 0}}">

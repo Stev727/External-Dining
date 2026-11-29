@@ -196,12 +196,9 @@ CREATE TABLE IF NOT EXISTS meal_guard (
 ) COMMENT '区域门卫名单';
 
 -- 区域与被访部门对应关系（来访登记按部门自动路由到区域门卫）
-CREATE TABLE IF NOT EXISTS meal_area_dept (
-  id BIGINT PRIMARY KEY AUTO_INCREMENT,
-  area_id BIGINT NOT NULL,
-  host_dept VARCHAR(50) NOT NULL,
-  UNIQUE KEY uk_dept (host_dept)
-) COMMENT '区域与被访部门对应关系';
+-- 区域归属由部门配置自带（host_depts = [{"name":..,"area_id":..}]），不再需要映射表；
+-- 旧库如已建 meal_area_dept 可在数据迁移后 DROP；
+-- 旧门卫数据并入区域人员（role='guard'）后 meal_guard 表可 DROP
 
 -- 旧库迁移（MySQL 8 不支持 ADD COLUMN IF NOT EXISTS，逐条执行，先查 information_schema 核实）：
 -- ALTER TABLE meal_guard ADD COLUMN area_id BIGINT DEFAULT NULL COMMENT '所属区域';
