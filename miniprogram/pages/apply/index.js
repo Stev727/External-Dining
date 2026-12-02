@@ -206,7 +206,9 @@ Page({
   },
 
   goQuery() {
-    wx.navigateTo({ url: '/pages/query/index?code=' + this.data.queryCode });
+    // 选择页入口：不带凭证码，直接进查询页（自动显示本人记录）；成功页入口：带码定位
+    const code = this.data.queryCode ? '?code=' + this.data.queryCode : '';
+    wx.navigateTo({ url: '/pages/query/index' + code });
   },
 
   // ===== 来访登记 =====

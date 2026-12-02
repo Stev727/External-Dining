@@ -2,6 +2,7 @@
 <view wx:if="{{step === 'select'}}" class="select-wrap">
   <view class="select-title">请选择服务类型</view>
   <view class="select-sub">根据您的来访目的选择对应服务</view>
+  <view class="query-entry" bindtap="goQuery">📋 我的来访 / 订餐记录</view>
   <view class="select-card" data-mode="visit" bindtap="chooseMode">
     <view class="sc-icon">🏢</view>
     <view class="sc-body">
@@ -161,7 +162,8 @@
   <view style="font-size:32rpx">登记成功 🎉</view>
   <view style="font-size:26rpx;color:#888;margin-top:10rpx">您的登记凭证码（到场出示）</view>
   <view class="success-code">{{visitCode}}</view>
-  <view style="font-size:26rpx;color:#888">已通知门卫与被访人，到场后出示凭证码核对放行；如行程有变，请提前在「订餐查询 → 我的来访」中取消。</view>
-  <button style="margin-top:40rpx;background:#fff;color:#185fa5;border:1rpx solid #185fa5;border-radius:44rpx" bindtap="againVisit">再登记一笔</button>
+  <view style="font-size:26rpx;color:#888">已通知门卫与被访人，到场后出示凭证码核对放行；如行程有变，可随时取消。</view>
+  <button class="btn-primary" style="margin-top:40rpx" bindtap="goQuery">查看来访记录 / 取消</button>
+  <button style="margin-top:20rpx;background:#fff;color:#185fa5;border:1rpx solid #185fa5;border-radius:44rpx" bindtap="againVisit">再登记一笔</button>
   <button style="margin-top:20rpx;background:#fff;color:#666;border:1rpx solid #ddd;border-radius:44rpx" bindtap="backToSelect">返回服务选择</button>
 </view>
