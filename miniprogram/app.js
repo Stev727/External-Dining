@@ -1,6 +1,6 @@
 App({
   globalData: {
-    baseUrl: 'http://10.1.4.23:48081',  // 测试环境；上线前替换为 https://备案域名 并在小程序后台配置 request 合法域名
+    baseUrl: 'https://visitor.topsunpower.cc',  // 生产环境（192.168.200.14:8080）；调试可临时切回 http://10.1.4.23:48081
     token: '',
     openid: '',
     userInfo: { name: '', phone: '' }
