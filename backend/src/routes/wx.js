@@ -142,7 +142,14 @@ router.post('/order', auth, async (req, res) => {
 // 我的订单（小程序 openid 带出）
 router.get('/order/my', auth, async (req, res) => {
   const [rows] = await pool.query('SELECT * FROM meal_order WHERE openid=? ORDER BY id DESC LIMIT 50', [req.user.openid]);
-  res.json({ code: 0, data: attachCancelInfo(rows) });
+  const placeNames = await getPlaces();
+  const places = [...new Set(rows.filter(r => r.assigned_place).map(r => r.assigned_place))];
+  let routeMaps = {};
+  if (places.length) {
+    const [maps] = await pool.query('SELECT * FROM meal_route_map WHERE place IN (?) AND enabled=1 ORDER BY sort', [places]);
+    for (const p of places) routeMaps[p] = maps.filter(m => m.place === p);
+  }
+  res.json({ code: 0, data: { orders: attachCancelInfo(rows), routeMaps, placeNames } });
 });
 
 // 附加取消资格：can_cancel / cancel_deadline（前端显示取消按钮依据）

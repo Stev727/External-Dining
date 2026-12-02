@@ -6,17 +6,7 @@
 
 <!-- ===== 订餐查询 ===== -->
 <view wx:if="{{qmode === 'meal'}}">
-  <view class="query-bar">
-    <input placeholder="凭证码" value="{{code}}" data-field="code" bindinput="onInput" />
-    <button style="flex-shrink:0" class="btn-primary" bindtap="query">查询</button>
-  </view>
-  <view class="query-bar" style="padding-top:0">
-    <input type="number" placeholder="或 手机号" value="{{phone}}" data-field="phone" bindinput="onInput" />
-    <picker mode="date" value="{{mealDate}}" bindchange="onDateChange" style="flex:1">
-      <view style="background:#fff;border-radius:12rpx;padding:16rpx 24rpx">{{mealDate || '选择用餐日期'}}</view>
-    </picker>
-  </view>
-
+  <view class="tip" style="padding:8rpx 0 0">下方为您的全部订餐记录（按微信身份自动带出，多次记录各自独立）</view>
   <view wx:for="{{orders}}" wx:key="id" class="order-card">
     <view class="order-line"><text class="k">状态</text>
       <text class="status-tag st-{{item.status}}">{{item.statusText}}</text>
@@ -41,12 +31,28 @@
     <button wx:if="{{item.canCancel}}" class="cancel-btn" data-id="{{item.id}}" data-code="{{item.query_code}}" bindtap="cancelOrder">取消就餐</button>
   </view>
 
-  <view wx:if="{{loaded && !orders.length}}" style="text-align:center;color:#999;padding:80rpx 0">未找到订餐记录</view>
+  <view wx:if="{{loaded && !orders.length}}" style="text-align:center;color:#999;padding:60rpx 0">暂无订餐记录</view>
+
+  <!-- 辅助查询：查他人/换手机的记录 -->
+  <view class="order-card" style="background:#f0f4fa">
+    <view class="order-line" style="font-weight:500">🔍 查他人的订餐</view>
+    <view class="query-bar" style="padding-top:12rpx">
+      <input placeholder="凭证码" value="{{code}}" data-field="code" bindinput="onInput" />
+      <button style="flex-shrink:0" class="btn-primary" bindtap="query">查询</button>
+    </view>
+    <view class="query-bar" style="padding-top:0">
+      <input type="number" placeholder="或 手机号" value="{{phone}}" data-field="phone" bindinput="onInput" />
+      <picker mode="date" value="{{mealDate}}" bindchange="onDateChange" style="flex:1">
+        <view style="background:#fff;border-radius:12rpx;padding:16rpx 24rpx">{{mealDate || '选择用餐日期'}}</view>
+      </picker>
+    </view>
+  </view>
   <view class="tip" style="padding-bottom:60rpx">截止时间前可取消就餐（早餐 08:30 / 午餐 11:30 / 晚餐 18:30），取消后区域接待人员与门卫都会收到通知。</view>
 </view>
 
 <!-- ===== 我的来访 ===== -->
 <view wx:if="{{qmode === 'visit'}}">
+  <view class="tip" style="padding:8rpx 0 0">您的全部来访记录（按微信身份自动带出；多次来访各自独立登记，互不影响）</view>
   <view wx:for="{{visits}}" wx:key="id" class="order-card">
     <view class="order-line"><text class="k">状态</text>
       <text class="status-tag st-{{item.status}}">{{item.statusText}}</text>

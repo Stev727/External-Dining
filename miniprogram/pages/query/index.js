@@ -10,6 +10,7 @@ Page({
     routeMaps: {},
     placeNames: { canteen: '员工食堂', executive: '高管餐厅' },
     loaded: false,
+    myLoaded: false,
     visits: [],
     visitsLoaded: false
   },
@@ -17,13 +18,21 @@ Page({
   onLoad(options) {
     this.setData({ code: options.code || '' });
     if (options.code) this.query();
-    if (options.tab === 'visit') { this.setData({ qmode: 'visit' }); this.loadVisits(); }
+    if (options.tab === 'visit') this.setData({ qmode: 'visit' });
+  },
+
+  onShow() {
+    // 每次进入自动刷新本人全部记录（订餐 + 来访，按微信身份关联，多次记录各自独立展示）
+    this.loadMy();
+    this.loadVisits();
+  },
+
+  goApply() {
+    wx.navigateBack({ fail: () => wx.navigateTo({ url: '/pages/apply/index' }) });
   },
 
   switchTab(e) {
-    const mode = e.currentTarget.dataset.mode;
-    this.setData({ qmode: mode });
-    if (mode === 'visit') this.loadVisits();
+    this.setData({ qmode: e.currentTarget.dataset.mode });
   },
 
   onInput(e) {
@@ -34,6 +43,30 @@ Page({
     this.setData({ mealDate: e.detail.value });
   },
 
+  // 本人订餐记录（微信身份自动带出，无需输入）
+  loadMy() {
+    app.request({ url: '/api/order/my' }).then(r => {
+      if (r.code !== 0) return wx.showToast({ title: r.msg || '加载失败', icon: 'none' });
+      this.renderOrders(r.data.orders, r.data.placeNames, r.data.routeMaps);
+      this.setData({ loaded: true, myLoaded: true });
+    });
+  },
+
+  // 订单渲染映射（本人记录与手动查询共用）
+  renderOrders(rows, placeNames, routeMaps) {
+    const orders = rows.map(o => ({
+      ...o,
+      mealTypeStr: o.meal_type.split(',').map(m => ({ breakfast: '早餐', lunch: '午餐', dinner: '晚餐' }[m])).join('、'),
+      placeStr: o.assigned_place ? placeNames[o.assigned_place] : '',
+      imgs: o.assigned_place ? ((routeMaps[o.assigned_place] || []).filter(x => x.img_path).map(x => x.img_path)) : [],
+      entryDesc: o.assigned_place ? (((routeMaps[o.assigned_place] || []).find(x => x.sort === 0) || {}).entry_desc || '') : '',
+      statusText: o.status === 'pending' ? '⏳ 待分配' : o.status === 'assigned' ? '✅ 已分配' : o.status === 'cancelled' ? '🚫 已取消' : '❌ 已拒绝',
+      canCancel: !!o.can_cancel
+    }));
+    this.setData({ orders });
+  },
+
+  // 手动查询（凭证码 / 手机号+日期，用于查他人代订或换手机后的记录）
   query() {
     const { code, phone, mealDate } = this.data;
     if (!code && !(phone && mealDate)) return wx.showToast({ title: '请输入凭证码，或手机号+用餐日期', icon: 'none' });
@@ -43,16 +76,8 @@ Page({
       data: code ? { query_code: code } : { phone, meal_date: mealDate }
     }).then(r => {
       if (r.code !== 0) return wx.showToast({ title: r.msg, icon: 'none' });
-      const orders = r.data.orders.map(o => ({
-        ...o,
-        mealTypeStr: o.meal_type.split(',').map(m => ({ breakfast: '早餐', lunch: '午餐', dinner: '晚餐' }[m])).join('、'),
-        placeStr: o.assigned_place ? r.data.placeNames[o.assigned_place] : '',
-        imgs: o.assigned_place ? (r.data.routeMaps[o.assigned_place] || []).filter(x => x.img_path).map(x => x.img_path) : [],
-        entryDesc: o.assigned_place ? ((r.data.routeMaps[o.assigned_place] || []).find(x => x.sort === 0) || {}).entry_desc || '' : '',
-        statusText: o.status === 'pending' ? '⏳ 待分配' : o.status === 'assigned' ? '✅ 已分配' : o.status === 'cancelled' ? '🚫 已取消' : '❌ 已拒绝',
-        canCancel: !!o.can_cancel
-      }));
-      this.setData({ orders, loaded: true });
+      this.renderOrders(r.data.orders, r.data.placeNames, r.data.routeMaps);
+      this.setData({ loaded: true });
     });
   },
 
