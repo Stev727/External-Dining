@@ -164,7 +164,7 @@ async function attachCancelInfo(rows) {
   });
 }
 
-// 凭证码/手机号查询（含路线图与进入说明）
+// 凭证码/手机号查询（含路线图与进入说明；手机号可单独查全部记录，限流防枚举）
 router.post('/order/query', async (req, res) => {
   try {
     const { query_code, phone, meal_date } = req.body;
@@ -173,8 +173,11 @@ router.post('/order/query', async (req, res) => {
       [rows] = await pool.query('SELECT * FROM meal_order WHERE query_code=?', [query_code.trim().toUpperCase()]);
     } else if (phone && meal_date) {
       [rows] = await pool.query('SELECT * FROM meal_order WHERE phone=? AND meal_date=? ORDER BY id DESC', [phone, meal_date]);
+    } else if (phone) {
+      if (rateLimit('qph:' + phone, 60000, 3)) return res.json({ code: 429, msg: '查询过于频繁，请稍后再试' });
+      [rows] = await pool.query('SELECT * FROM meal_order WHERE phone=? ORDER BY id DESC LIMIT 50', [phone]);
     } else {
-      return res.json({ code: 400, msg: '请输入凭证码，或手机号+用餐日期' });
+      return res.json({ code: 400, msg: '请输入凭证码，或手机号' });
     }
     if (!rows.length) return res.json({ code: 404, msg: '未找到订餐记录' });
 
@@ -204,6 +207,28 @@ router.get('/visit/my', auth, async (req, res) => {
     });
   }
   res.json({ code: 0, data: out });
+});
+
+// 手机号查询来访记录（小程序一键授权手机号后直接查询，限流防枚举）
+router.post('/visit/byphone', async (req, res) => {
+  try {
+    const { phone } = req.body;
+    if (!/^1[3-9]\d{9}$/.test(phone || '')) return res.json({ code: 400, msg: '手机号格式不正确' });
+    if (rateLimit('vph:' + phone, 60000, 3)) return res.json({ code: 429, msg: '查询过于频繁，请稍后再试' });
+    const [rows] = await pool.query('SELECT * FROM meal_visit WHERE phone=? ORDER BY id DESC LIMIT 50', [phone]);
+    const { visitCanCancel } = require('../services/visit-push');
+    const bj = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' });
+    const out = [];
+    for (const v of rows) {
+      out.push({
+        ...v,
+        can_cancel: !['cancelled'].includes(v.status) ? await visitCanCancel(String(v.visit_date), bj) : false
+      });
+    }
+    res.json({ code: 0, data: out });
+  } catch (e) {
+    res.json({ code: 500, msg: e.message });
+  }
 });
 
 // 公开配置（接待部门/区域选项等）

@@ -43,9 +43,10 @@
     <view class="query-bar" style="padding-top:0">
       <input type="number" placeholder="或 手机号" value="{{phone}}" data-field="phone" bindinput="onInput" />
       <picker mode="date" value="{{mealDate}}" bindchange="onDateChange" style="flex:1">
-        <view style="background:#fff;border-radius:12rpx;padding:16rpx 24rpx">{{mealDate || '选择用餐日期'}}</view>
+        <view style="background:#fff;border-radius:12rpx;padding:16rpx 24rpx">{{mealDate || '选填：按日期筛选'}}</view>
       </picker>
     </view>
+    <button style="margin-top:12rpx;background:#185fa5;color:#fff;border-radius:44rpx;font-size:28rpx" open-type="getPhoneNumber" bindgetphonenumber="onGetPhoneQuery">📱 一键获取手机号查询</button>
   </view>
   <view class="tip" style="padding-bottom:60rpx">截止时间前可取消就餐（早餐 08:30 / 午餐 11:30 / 晚餐 18:30），取消后区域接待人员与门卫都会收到通知。</view>
 </view>
@@ -53,6 +54,7 @@
 <!-- ===== 我的来访 ===== -->
 <view wx:if="{{qmode === 'visit'}}">
   <view class="tip" style="padding:8rpx 0 0">您的全部来访记录（按微信身份自动带出；多次来访各自独立登记，互不影响）</view>
+  <button style="margin:16rpx 30rpx;background:#185fa5;color:#fff;border-radius:44rpx;font-size:28rpx" open-type="getPhoneNumber" bindgetphonenumber="onGetPhoneVisit">📱 一键获取手机号查询</button>
   <view wx:for="{{visits}}" wx:key="id" class="order-card">
     <view class="order-line"><text class="k">状态</text>
       <text class="status-tag st-{{item.status}}">{{item.statusText}}</text>

@@ -66,18 +66,47 @@ Page({
     this.setData({ orders });
   },
 
-  // 手动查询（凭证码 / 手机号+日期，用于查他人代订或换手机后的记录）
+  // 手动查询（凭证码 / 手机号，用于查他人代订或换手机后的记录；手机号可免日期）
   query() {
     const { code, phone, mealDate } = this.data;
-    if (!code && !(phone && mealDate)) return wx.showToast({ title: '请输入凭证码，或手机号+用餐日期', icon: 'none' });
-    app.request({
-      url: '/api/order/query',
-      method: 'POST',
-      data: code ? { query_code: code } : { phone, meal_date: mealDate }
-    }).then(r => {
+    if (!code && !phone) return wx.showToast({ title: '请输入凭证码或手机号', icon: 'none' });
+    const data = code ? { query_code: code } : (mealDate ? { phone, meal_date: mealDate } : { phone });
+    app.request({ url: '/api/order/query', method: 'POST', data }).then(r => {
       if (r.code !== 0) return wx.showToast({ title: r.msg, icon: 'none' });
       this.renderOrders(r.data.orders, r.data.placeNames, r.data.routeMaps);
       this.setData({ loaded: true });
+    });
+  },
+
+  // 一键获取微信手机号 → 直接查询订餐记录（免手动输入）
+  onGetPhoneQuery(e) {
+    if (!e.detail.code) return; // 用户拒绝授权
+    app.request({ url: '/api/wx/phone', method: 'POST', data: { code: e.detail.code } }).then(r => {
+      if (r.code !== 0 || !r.data.phone) return wx.showToast({ title: r.msg || '获取手机号失败', icon: 'none' });
+      this.setData({ phone: r.data.phone, code: '' });
+      this.query();
+    });
+  },
+
+  // 一键获取微信手机号 → 直接查来访记录
+  onGetPhoneVisit(e) {
+    if (!e.detail.code) return;
+    app.request({ url: '/api/wx/phone', method: 'POST', data: { code: e.detail.code } }).then(r => {
+      if (r.code !== 0 || !r.data.phone) return wx.showToast({ title: r.msg || '获取手机号失败', icon: 'none' });
+      this.loadVisitsByPhone(r.data.phone);
+    });
+  },
+
+  loadVisitsByPhone(phone) {
+    this._visitByPhone = phone;
+    app.request({ url: '/api/visit/byphone', method: 'POST', data: { phone } }).then(r => {
+      if (r.code !== 0) return wx.showToast({ title: r.msg || '查询失败', icon: 'none' });
+      const visits = r.data.map(v => ({
+        ...v,
+        statusText: { pending: '⏳ 待被访人确认', confirmed: '✅ 被访人已确认', declined: '❌ 被访人无法接待', cancelled: '🚫 已取消' }[v.status] || v.status,
+        canCancel: !!v.can_cancel
+      }));
+      this.setData({ visits, visitsLoaded: true });
     });
   },
 
@@ -124,7 +153,9 @@ Page({
         app.request({ url: '/api/visit/cancel', method: 'POST', data: { id } }).then(r => {
           if (r.code === 0) {
             wx.showToast({ title: '已取消来访', icon: 'success' });
-            this.loadVisits();
+            // 按来源刷新：手机号查询的用手机号刷，否则按微信身份刷
+            if (this._visitByPhone) this.loadVisitsByPhone(this._visitByPhone);
+            else this.loadVisits();
           } else {
             wx.showModal({ title: '取消失败', content: r.msg, showCancel: false });
           }
