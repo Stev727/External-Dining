@@ -183,6 +183,8 @@ CREATE TABLE IF NOT EXISTS meal_visit (
   status VARCHAR(20) NOT NULL DEFAULT 'pending' COMMENT 'pending/confirmed/declined/cancelled',
   confirm_at DATETIME DEFAULT NULL,
   cancelled_at DATETIME DEFAULT NULL,
+  guard_confirmed TINYINT NOT NULL DEFAULT 0 COMMENT '门卫确认放行 0/1',
+  guard_confirm_time DATETIME DEFAULT NULL COMMENT '门卫点击确认的时间',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_date (visit_date),
   INDEX idx_openid (openid)
@@ -209,4 +211,6 @@ CREATE TABLE IF NOT EXISTS meal_guard (
 -- ALTER TABLE meal_area_member ADD COLUMN role VARCHAR(10) NOT NULL DEFAULT 'staff' COMMENT '角色: staff/guard';
 -- ALTER TABLE meal_area ADD COLUMN location_name VARCHAR(100) DEFAULT NULL COMMENT '详细地点（小程序点击打开地图导航）';
 -- ALTER TABLE meal_area ADD COLUMN latitude DECIMAL(10,6) DEFAULT NULL COMMENT '纬度';
--- ALTER TABLE meal_area ADD COLUMN longitude DECIMAL(10,6) DEFAULT NULL COMMENT '经度';-- INSERT INTO meal_area_member (area_id, name, dingtalk_mobile, role, enabled) SELECT area_id, name, dingtalk_mobile, 'guard', enabled FROM meal_guard;  -- 旧门卫数据并入区域人员
+-- ALTER TABLE meal_area ADD COLUMN longitude DECIMAL(10,6) DEFAULT NULL COMMENT '经度';
+-- ALTER TABLE meal_visit ADD COLUMN guard_confirmed TINYINT NOT NULL DEFAULT 0 COMMENT '门卫确认放行 0/1';
+-- ALTER TABLE meal_visit ADD COLUMN guard_confirm_time DATETIME DEFAULT NULL COMMENT '门卫点击确认的时间';-- INSERT INTO meal_area_member (area_id, name, dingtalk_mobile, role, enabled) SELECT area_id, name, dingtalk_mobile, 'guard', enabled FROM meal_guard;  -- 旧门卫数据并入区域人员

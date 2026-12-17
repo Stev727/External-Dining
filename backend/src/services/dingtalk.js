@@ -244,11 +244,14 @@ async function notifyOrderNewToGuard(order) {
   return sendDingtalkMarkdown('就餐访客 · 放行预告', text, guards);
 }
 
-// 来访登记提交：推门卫（按部门映射出的区域路由）+ 被访人确认链接
-async function notifyVisitNew(visit, confirmLink) {
+// 来访登记提交：推门卫（按部门映射出的区域路由）+ 被访人确认链接；guardConfirmLink=门卫确认放行链接（点击回写确认时间）
+async function notifyVisitNew(visit, confirmLink, guardConfirmLink) {
   const guards = await guardMobiles(visit.area_id);
   const results = {};
   if (guards.length) {
+    const guardFooter = guardConfirmLink
+      ? `\n访客到场核对凭证码后，[👉 **点击确认放行**](${guardConfirmLink})（确认后管理端记录确认时间）。`
+      : '\n访客到场出示凭证码核对后放行；被访人确认后会有后续通知。';
     const text = [
       `### 【来访登记 · 放行预告】`,
       `- 来访日期：**${fmtDate(visit.visit_date)}**`,
@@ -258,7 +261,7 @@ async function notifyVisitNew(visit, confirmLink) {
       `- 被访部门：${visit.host_dept} / 被访人：${visit.host_person}`,
       `- 人数：**${visit.headcount || 1}**`,
       `- 凭证码：${visit.code}`,
-      '\n访客到场出示凭证码核对后放行；被访人确认后会有后续通知。'
+      guardFooter
     ].join('\n');
     results.guard = await sendDingtalkMarkdown('来访登记 · 放行预告', text, guards);
   } else {

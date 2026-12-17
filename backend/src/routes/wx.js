@@ -300,8 +300,9 @@ router.post('/visit', auth, async (req, res) => {
     const adminBase = (await getConfig('admin_base_url')) || 'http://10.1.4.23:48081/';
     const origin = adminBase.replace(/admin\/?$/, '');
     const confirmLink = `${origin}visit.html?v=${visit.id}&d=${visit.visit_date}&t=${visitToken(visit.id, visit.visit_date)}`;
+    const guardConfirmLink = `${origin}api/visit/guard-confirm?v=${visit.id}&d=${visit.visit_date}&t=${visitToken(visit.id, visit.visit_date)}`;
     const { notifyVisitNew } = require('../services/dingtalk');
-    notifyVisitNew(visit, confirmLink).catch(e => console.error('[visit] 通知异常:', e.message));
+    notifyVisitNew(visit, confirmLink, guardConfirmLink).catch(e => console.error('[visit] 通知异常:', e.message));
 
     res.json({ code: 0, data: { code: visit.code } });
   } catch (e) {

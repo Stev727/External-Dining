@@ -429,7 +429,7 @@ td { max-width: 180px; word-break: break-all; }
       </div>
       <div class="card" style="padding:0">
         <table>
-          <thead><tr><th>来访日期</th><th>预计到达</th><th>姓名</th><th>电话</th><th>单位</th><th>被访部门</th><th>被访人</th><th>事由</th><th>状态</th><th>凭证码</th><th>登记时间</th></tr></thead>
+          <thead><tr><th>来访日期</th><th>预计到达</th><th>姓名</th><th>电话</th><th>单位</th><th>被访部门</th><th>被访人</th><th>事由</th><th>状态</th><th>门卫确认</th><th>确认时间</th><th>凭证码</th><th>登记时间</th></tr></thead>
           <tbody id="visitBody"></tbody>
         </table>
       </div>
@@ -540,11 +540,14 @@ async function loadVisits(opts = {}) {
   const r = await api('/api/admin/visits?' + q.toString());
   const { rows, total } = r.data;
   const S = { pending: '<span class="tag pending">待确认</span>', confirmed: '<span class="tag assigned">已确认接待</span>', declined: '<span class="tag rejected">无法接待</span>', cancelled: '<span class="tag off">已取消</span>' };
+  const G = g => g.guard_confirmed
+    ? `<span class="tag assigned">已确认</span>`
+    : (g.status === 'cancelled' ? '<span class="tag off">-</span>' : '<span class="tag pending">待门卫确认</span>');
   $('visitBody').innerHTML = rows.map(v => `<tr>
     <td>${v.visit_date}</td><td><b>${v.arrive_time}</b></td><td>${v.name}</td><td>${v.phone}</td>
     <td>${v.company}</td><td>${v.host_dept}</td><td>${v.host_person}</td><td>${v.reason || '-'}</td>
-    <td>${S[v.status]}</td><td>${v.code}</td><td>${(v.created_at || '').slice(5, 16)}</td>
-  </tr>`).join('') || '<tr><td colspan="11" style="text-align:center;color:#999">暂无来访登记</td></tr>';
+    <td>${S[v.status]}</td><td>${G(v)}</td><td>${v.guard_confirm_time ? String(v.guard_confirm_time).slice(5, 16) : '-'}</td><td>${v.code}</td><td>${(v.created_at || '').slice(5, 16)}</td>
+  </tr>`).join('') || '<tr><td colspan="13" style="text-align:center;color:#999">暂无来访登记</td></tr>';
   const pages = Math.max(1, Math.ceil(total / 20));
   $('vPager').innerHTML = `<span>共 <b>${total}</b> 条</span>
     <button onclick="gotoVisitPage(${visitPage - 1})" ${visitPage <= 1 ? 'disabled' : ''}>上一页</button>
