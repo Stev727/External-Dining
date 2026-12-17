@@ -65,6 +65,9 @@
     <view class="order-line"><text class="k">单位</text><text>{{item.company}}</text></view>
     <view class="order-line"><text class="k">被访部门</text><text>{{item.host_dept}}</text></view>
     <view class="order-line"><text class="k">被访人</text><text>{{item.host_person}}</text></view>
+    <view class="order-line" wx:if="{{item.location_name && item.latitude && item.longitude}}" bindtap="openVisitMap" data-name="{{item.location_name}}" data-lat="{{item.latitude}}" data-lng="{{item.longitude}}" data-area="{{item.area_name}}">
+      <text class="k">详细地点</text><text style="color:#185fa5">📍 {{item.location_name}}（点击导航）</text>
+    </view>
     <view class="order-line"><text class="k">来访事由</text><text>{{item.reason || '-'}}</text></view>
     <view class="order-line"><text class="k">登记码</text><text style="color:#185fa5;font-weight:500">{{item.code}}</text></view>
     <button wx:if="{{item.canCancel}}" class="cancel-btn" data-id="{{item.id}}" data-code="{{item.code}}" bindtap="cancelVisit">取消来访</button>

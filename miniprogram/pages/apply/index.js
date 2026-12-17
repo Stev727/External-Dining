@@ -31,6 +31,7 @@ Page({
     vform: { name: '', phone: '', company: '', host_person: '', host_phone: '', reason: '' },
     vdeptIndex: -1,
     vAreaName: '',       // 当前被访部门对应的区域名（只读展示，部门自带区域属性）
+    vAreaLoc: null,      // 当前区域的地点 {name, latitude, longitude}（点击打开地图导航）
     submittingVisit: false,
     visitSuccess: false,
     visitCode: ''
@@ -60,9 +61,10 @@ Page({
         const placeOptions = [{ code: 'unknown', name: '不确定，由管理员分配' }].concat(r.data.places || []);
         // depts: [{name, area_id, area_name}] 部门自带区域属性
         this.setData({ depts: r.data.host_depts || [], areas: r.data.areas || [], placeOptions });
-        // 回显已选部门的区域
+        // 回显已选部门的区域与地点
         const curDept = this.data.depts[this.data.vdeptIndex];
-        this.setData({ vAreaName: curDept ? (curDept.area_name || '') : '' });
+        const loc = curDept ? this.locForDept(curDept) : null;
+        this.setData({ vAreaName: curDept ? (curDept.area_name || '') : '', vAreaLoc: loc });
         if (!(r.data.areas || []).length) {
           wx.showToast({ title: '区域未配置，请联系管理员', icon: 'none' });
         }
@@ -115,8 +117,22 @@ Page({
     const idx = +e.detail.value;
     const dept = this.data.depts[idx];
     const hasArea = dept && dept.area_id;
-    this.setData({ vdeptIndex: idx, vAreaName: hasArea ? (dept.area_name || '') : '' });
+    this.setData({ vdeptIndex: idx, vAreaName: hasArea ? (dept.area_name || '') : '', vAreaLoc: dept ? this.locForDept(dept) : null });
     if (!hasArea) wx.showToast({ title: '该部门未设置所属区域', icon: 'none' });
+  },
+
+  // 按部门找区域地点（/config 的 areas 已带 location_name/latitude/longitude）
+  locForDept(dept) {
+    const a = (this.data.areas || []).find(x => x.id === dept.area_id);
+    if (!a || !a.location_name || !a.latitude || !a.longitude) return null;
+    return { name: a.location_name, latitude: Number(a.latitude), longitude: Number(a.longitude) };
+  },
+
+  // 点击详细地点 → 微信内置地图（可直接导航）
+  openAreaMap() {
+    const loc = this.data.vAreaLoc;
+    if (!loc) return;
+    wx.openLocation({ latitude: loc.latitude, longitude: loc.longitude, name: loc.name, address: (this.data.vAreaName || '') + ' ' + loc.name, scale: 16 });
   },
 
   toggleMeal(e) {
@@ -254,7 +270,7 @@ Page({
 
   againVisit() {
     this.setData({
-      visitSuccess: false, visitCode: '', vdateIndex: 0, arriveTime: '', vdeptIndex: -1, vAreaName: '',
+      visitSuccess: false, visitCode: '', vdateIndex: 0, arriveTime: '', vdeptIndex: -1, vAreaName: '', vAreaLoc: null,
       'vform.host_person': '', 'vform.host_phone': '', 'vform.reason': ''
     });
   }

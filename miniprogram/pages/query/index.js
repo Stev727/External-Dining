@@ -167,5 +167,13 @@ Page({
   previewImg(e) {
     const { urls, current } = e.currentTarget.dataset;
     wx.previewImage({ urls, current });
+  },
+
+  // 来访记录点击地点 → 微信内置地图导航（DECIMAL 后端返回字符串，需转数值）
+  openVisitMap(e) {
+    const { name, lat, lng, area } = e.currentTarget.dataset;
+    const latitude = Number(lat), longitude = Number(lng);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+    wx.openLocation({ latitude, longitude, name, address: (area || '') + ' ' + (name || ''), scale: 16 });
   }
 });

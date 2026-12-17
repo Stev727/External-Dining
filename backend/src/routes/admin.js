@@ -356,6 +356,19 @@ router.delete('/areas/:id', auth, requireAdmin, async (req, res) => {
   await pool.query('UPDATE meal_area_member SET enabled=0 WHERE area_id=?', [req.params.id]);
   res.json({ code: 0 });
 });
+// 区域地点维护（小程序点击地点打开地图导航；三字段留空即清除）
+router.put('/areas/:id/location', auth, requireAdmin, async (req, res) => {
+  const { location_name, latitude, longitude } = req.body;
+  const lat = parseFloat(latitude), lng = parseFloat(longitude);
+  const name = (location_name || '').trim() || null;
+  const okCoord = v => Number.isFinite(v) && v > 0;
+  // 名称与坐标必须成套：填了名称就得有坐标，反之亦然
+  if (name && (!okCoord(lat) || !okCoord(lng))) return res.json({ code: 400, msg: '请填写完整的经纬度（可用右侧坐标拾取器获取）' });
+  if (!name && (okCoord(lat) || okCoord(lng))) return res.json({ code: 400, msg: '请填写地点名称' });
+  await pool.query('UPDATE meal_area SET location_name=?, latitude=?, longitude=? WHERE id=?',
+    [name, okCoord(lat) ? lat : null, okCoord(lng) ? lng : null, req.params.id]);
+  res.json({ code: 0 });
+});
 router.post('/areas/:id/members', auth, requireAdmin, async (req, res) => {
   const { name, dingtalk_mobile, role } = req.body;
   if (!name || !/^1[3-9]\d{9}$/.test(dingtalk_mobile || '')) return res.json({ code: 400, msg: '姓名和钉钉手机号必填' });

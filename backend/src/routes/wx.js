@@ -194,9 +194,12 @@ router.post('/order/query', async (req, res) => {
   }
 });
 
-// 我的来访登记（openid 带出，附加取消资格）
+// 我的来访登记（openid 带出，附加取消资格；join 区域带出地点便于地图导航）
 router.get('/visit/my', auth, async (req, res) => {
-  const [rows] = await pool.query('SELECT * FROM meal_visit WHERE openid=? ORDER BY id DESC LIMIT 50', [req.user.openid]);
+  const [rows] = await pool.query(
+    'SELECT v.*, a.name AS area_name, a.location_name, a.latitude, a.longitude FROM meal_visit v LEFT JOIN meal_area a ON v.area_id=a.id WHERE v.openid=? ORDER BY v.id DESC LIMIT 50',
+    [req.user.openid]
+  );
   const { visitCanCancel } = require('../services/visit-push');
   const bj = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' });
   const out = [];
@@ -215,7 +218,10 @@ router.post('/visit/byphone', async (req, res) => {
     const { phone } = req.body;
     if (!/^1[3-9]\d{9}$/.test(phone || '')) return res.json({ code: 400, msg: '手机号格式不正确' });
     if (rateLimit('vph:' + phone, 60000, 3)) return res.json({ code: 429, msg: '查询过于频繁，请稍后再试' });
-    const [rows] = await pool.query('SELECT * FROM meal_visit WHERE phone=? ORDER BY id DESC LIMIT 50', [phone]);
+    const [rows] = await pool.query(
+      'SELECT v.*, a.name AS area_name, a.location_name, a.latitude, a.longitude FROM meal_visit v LEFT JOIN meal_area a ON v.area_id=a.id WHERE v.phone=? ORDER BY v.id DESC LIMIT 50',
+      [phone]
+    );
     const { visitCanCancel } = require('../services/visit-push');
     const bj = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' });
     const out = [];
@@ -240,7 +246,7 @@ router.get('/config', async (req, res) => {
   const [areas] = await pool.query('SELECT id, name FROM meal_area WHERE enabled=1');
   const areaName = Object.fromEntries(areas.map(a => [a.id, a.name]));
   const depts = list.map(d => typeof d === 'string' ? { name: d, area_id: null, area_name: '' } : { name: d.name, area_id: d.area_id, area_name: areaName[d.area_id] || '' });
-  const [ar] = await pool.query('SELECT id, name FROM meal_area WHERE enabled=1 ORDER BY sort, id');
+  const [ar] = await pool.query('SELECT id, name, location_name, latitude, longitude FROM meal_area WHERE enabled=1 ORDER BY sort, id');
   const [places] = await pool.query('SELECT code, name FROM meal_place WHERE enabled=1 ORDER BY sort, id');
   res.json({ code: 0, data: { host_depts: depts, areas: ar, places } });
 });

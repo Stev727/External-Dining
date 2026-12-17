@@ -139,6 +139,10 @@
       <view class="form-label">所属区域</view>
       <view class="area-auto">{{vAreaName || '（未配置，请联系管理员维护区域-部门对应关系）'}}</view>
     </view>
+    <view class="form-item" wx:if="{{vAreaLoc}}">
+      <view class="form-label">详细地点</view>
+      <view class="area-auto" bindtap="openAreaMap">📍 {{vAreaLoc.name}}（点击查看地图/导航）</view>
+    </view>
     <view class="form-item">
       <view class="form-label"><text class="req">*</text>被访人姓名</view>
       <input placeholder="对接人姓名" value="{{vform.host_person}}" data-field="host_person" bindinput="onVisitInput" />
@@ -163,6 +167,7 @@
   <view style="font-size:26rpx;color:#888;margin-top:10rpx">您的登记凭证码（到场出示）</view>
   <view class="success-code">{{visitCode}}</view>
   <view style="font-size:26rpx;color:#888">已通知门卫与被访人，到场后出示凭证码核对放行；如行程有变，可随时取消。</view>
+  <view wx:if="{{vAreaLoc}}" style="font-size:26rpx;color:#185fa5;margin-top:16rpx" bindtap="openAreaMap">📍 详细地点：{{vAreaLoc.name}}（点击导航）</view>
   <button class="btn-primary" style="margin-top:40rpx" bindtap="goQuery">查看来访记录 / 取消</button>
   <button style="margin-top:20rpx;background:#fff;color:#185fa5;border:1rpx solid #185fa5;border-radius:44rpx" bindtap="againVisit">再登记一笔</button>
   <button style="margin-top:20rpx;background:#fff;color:#666;border:1rpx solid #ddd;border-radius:44rpx" bindtap="backToSelect">返回服务选择</button>

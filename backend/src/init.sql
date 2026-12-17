@@ -60,6 +60,9 @@ CREATE TABLE IF NOT EXISTS meal_recipient (
 CREATE TABLE IF NOT EXISTS meal_area (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
   name VARCHAR(50) NOT NULL,
+  location_name VARCHAR(100) DEFAULT NULL COMMENT '详细地点（小程序点击打开地图导航）',
+  latitude DECIMAL(10,6) DEFAULT NULL COMMENT '纬度',
+  longitude DECIMAL(10,6) DEFAULT NULL COMMENT '经度',
   enabled TINYINT NOT NULL DEFAULT 1,
   sort INT NOT NULL DEFAULT 0
 ) COMMENT '区域';
@@ -204,4 +207,6 @@ CREATE TABLE IF NOT EXISTS meal_guard (
 -- ALTER TABLE meal_guard ADD COLUMN area_id BIGINT DEFAULT NULL COMMENT '所属区域';
 -- ALTER TABLE meal_visit ADD COLUMN area_id BIGINT DEFAULT NULL COMMENT '所属区域';
 -- ALTER TABLE meal_area_member ADD COLUMN role VARCHAR(10) NOT NULL DEFAULT 'staff' COMMENT '角色: staff/guard';
--- INSERT INTO meal_area_member (area_id, name, dingtalk_mobile, role, enabled) SELECT area_id, name, dingtalk_mobile, 'guard', enabled FROM meal_guard;  -- 旧门卫数据并入区域人员
+-- ALTER TABLE meal_area ADD COLUMN location_name VARCHAR(100) DEFAULT NULL COMMENT '详细地点（小程序点击打开地图导航）';
+-- ALTER TABLE meal_area ADD COLUMN latitude DECIMAL(10,6) DEFAULT NULL COMMENT '纬度';
+-- ALTER TABLE meal_area ADD COLUMN longitude DECIMAL(10,6) DEFAULT NULL COMMENT '经度';-- INSERT INTO meal_area_member (area_id, name, dingtalk_mobile, role, enabled) SELECT area_id, name, dingtalk_mobile, 'guard', enabled FROM meal_guard;  -- 旧门卫数据并入区域人员
