@@ -19,6 +19,11 @@ function fmtDate(d) {
   const [rows] = await pool.query('SELECT * FROM meal_visit WHERE code=?', [code]);
   const v = rows[0];
   if (!v) { console.log('VISIT_NOT_FOUND:' + code); process.exit(1); }
+  const { visitToken } = require('./src/services/visit-push');
+  const { getConfig } = require('./src/db');
+  const adminBase = (await getConfig('admin_base_url')) || 'http://10.1.4.23:48081/admin/';
+  const origin = adminBase.replace(/admin\/?$/, '');
+  const guardConfirmLink = `${origin}api/visit/guard-confirm?v=${v.id}&d=${v.visit_date}&t=${visitToken(v.id, v.visit_date)}`;
   const text = [
     `### 【来访登记 · 放行预告】`,
     `- 来访日期：**${fmtDate(v.visit_date)}**`,
@@ -28,9 +33,9 @@ function fmtDate(d) {
     `- 被访部门：${v.host_dept} / 被访人：${v.host_person}`,
     `- 人数：**${v.headcount || 1}**`,
     `- 凭证码：${v.code}`,
-    '\n访客到场出示凭证码核对后放行；被访人确认后会有后续通知。'
+    `\n---\n\n访客到场核对凭证码后：\n\n### [👉 点击确认放行](${guardConfirmLink})`
   ].join('\n');
-  const r = await sendDingtalkMarkdown('来访登记 · 放行预告（预览）', text, [mobile]);
-  console.log('PUSH_RESULT:' + JSON.stringify(r));
+  const r = await sendDingtalkMarkdown('来访登记 · 放行预告（预览·新版）', text, [mobile]);
+  console.log('PUSH_RESULT:' + JSON.stringify(r) + ' LINK:' + guardConfirmLink);
   process.exit(0);
 })().catch(e => { console.error('ERR:' + e.message); process.exit(1); });

@@ -250,7 +250,7 @@ async function notifyVisitNew(visit, confirmLink, guardConfirmLink) {
   const results = {};
   if (guards.length) {
     const guardFooter = guardConfirmLink
-      ? `\n访客到场核对凭证码后，[👉 **点击确认放行**](${guardConfirmLink})（确认后管理端记录确认时间）。`
+      ? `\n---\n\n访客到场核对凭证码后：\n\n### [👉 点击确认放行](${guardConfirmLink})`
       : '\n访客到场出示凭证码核对后放行；被访人确认后会有后续通知。';
     const text = [
       `### 【来访登记 · 放行预告】`,
