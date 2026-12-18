@@ -369,13 +369,29 @@ router.put('/areas/:id/location', auth, requireAdmin, async (req, res) => {
     [name, okCoord(lat) ? lat : null, okCoord(lng) ? lng : null, req.params.id]);
   res.json({ code: 0 });
 });
+// 区域门卫群机器人配置（无手机号的企业钉钉门卫走群推送；留空即清除）
+router.put('/areas/:id/guard-webhook', auth, requireAdmin, async (req, res) => {
+  const { guard_webhook, guard_webhook_secret } = req.body;
+  const hook = (guard_webhook || '').trim() || null;
+  if (hook && !/^https:\/\/oapi\.dingtalk\.com\/robot\/send\?access_token=/.test(hook)) {
+    return res.json({ code: 400, msg: 'Webhook 地址不正确（应为 https://oapi.dingtalk.com/robot/send?access_token=...）' });
+  }
+  await pool.query('UPDATE meal_area SET guard_webhook=?, guard_webhook_secret=? WHERE id=?',
+    [hook, (guard_webhook_secret || '').trim() || null, req.params.id]);
+  res.json({ code: 0 });
+});
 router.post('/areas/:id/members', auth, requireAdmin, async (req, res) => {
-  const { name, dingtalk_mobile, role } = req.body;
-  if (!name || !/^1[3-9]\d{9}$/.test(dingtalk_mobile || '')) return res.json({ code: 400, msg: '姓名和钉钉手机号必填' });
+  const { name, dingtalk_mobile, dingtalk_userid, role } = req.body;
+  const userid = (dingtalk_userid || '').trim();
+  const mobile = dingtalk_mobile || '';
+  // 手机号与 userid 二选一（企业版钉钉号账号可能只有钉钉号没有手机号）
+  const mobileOk = /^1[3-9]\d{9}$/.test(mobile);
+  if (!name || (!mobileOk && !userid)) return res.json({ code: 400, msg: '姓名必填；钉钉手机号与钉钉UserID至少填一个' });
   const r_ = ['staff', 'guard'].includes(role) ? role : 'staff';
   const [area] = await pool.query('SELECT id FROM meal_area WHERE id=? AND enabled=1', [req.params.id]);
   if (!area.length) return res.json({ code: 400, msg: '区域不存在' });
-  await pool.query('INSERT INTO meal_area_member (area_id, name, dingtalk_mobile, role) VALUES (?,?,?,?)', [req.params.id, name, dingtalk_mobile, r_]);
+  await pool.query('INSERT INTO meal_area_member (area_id, name, dingtalk_mobile, dingtalk_userid, role) VALUES (?,?,?,?,?)',
+    [req.params.id, name, mobileOk ? mobile : '', userid || null, r_]);
   res.json({ code: 0 });
 });
 router.delete('/areas/members/:mid', auth, requireAdmin, async (req, res) => {

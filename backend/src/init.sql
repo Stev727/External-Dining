@@ -63,6 +63,8 @@ CREATE TABLE IF NOT EXISTS meal_area (
   location_name VARCHAR(100) DEFAULT NULL COMMENT '详细地点（小程序点击打开地图导航）',
   latitude DECIMAL(10,6) DEFAULT NULL COMMENT '纬度',
   longitude DECIMAL(10,6) DEFAULT NULL COMMENT '经度',
+  guard_webhook VARCHAR(255) DEFAULT NULL COMMENT '门卫群机器人Webhook（无手机号门卫走群推送）',
+  guard_webhook_secret VARCHAR(120) DEFAULT NULL COMMENT '门卫群机器人加签密钥',
   enabled TINYINT NOT NULL DEFAULT 1,
   sort INT NOT NULL DEFAULT 0
 ) COMMENT '区域';
@@ -72,7 +74,8 @@ CREATE TABLE IF NOT EXISTS meal_area_member (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
   area_id BIGINT NOT NULL,
   name VARCHAR(50) NOT NULL,
-  dingtalk_mobile VARCHAR(20) NOT NULL,
+  dingtalk_mobile VARCHAR(20) NOT NULL COMMENT '钉钉手机号（企业版钉钉号账号无手机号时留空，改填 dingtalk_userid）',
+  dingtalk_userid VARCHAR(64) DEFAULT NULL COMMENT '钉钉UserID（无手机号的企业钉钉账号走 userid 单聊）',
   role VARCHAR(10) NOT NULL DEFAULT 'staff' COMMENT '角色: staff=行政人员(订餐通知) guard=门卫(放行/汇总)',
   enabled TINYINT NOT NULL DEFAULT 1,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -213,4 +216,7 @@ CREATE TABLE IF NOT EXISTS meal_guard (
 -- ALTER TABLE meal_area ADD COLUMN latitude DECIMAL(10,6) DEFAULT NULL COMMENT '纬度';
 -- ALTER TABLE meal_area ADD COLUMN longitude DECIMAL(10,6) DEFAULT NULL COMMENT '经度';
 -- ALTER TABLE meal_visit ADD COLUMN guard_confirmed TINYINT NOT NULL DEFAULT 0 COMMENT '门卫确认放行 0/1';
--- ALTER TABLE meal_visit ADD COLUMN guard_confirm_time DATETIME DEFAULT NULL COMMENT '门卫点击确认的时间';-- INSERT INTO meal_area_member (area_id, name, dingtalk_mobile, role, enabled) SELECT area_id, name, dingtalk_mobile, 'guard', enabled FROM meal_guard;  -- 旧门卫数据并入区域人员
+-- ALTER TABLE meal_visit ADD COLUMN guard_confirm_time DATETIME DEFAULT NULL COMMENT '门卫点击确认的时间';
+-- ALTER TABLE meal_area ADD COLUMN guard_webhook VARCHAR(255) DEFAULT NULL COMMENT '门卫群机器人Webhook';
+-- ALTER TABLE meal_area ADD COLUMN guard_webhook_secret VARCHAR(120) DEFAULT NULL COMMENT '门卫群机器人加签密钥';
+-- ALTER TABLE meal_area_member ADD COLUMN dingtalk_userid VARCHAR(64) DEFAULT NULL COMMENT '钉钉UserID（无手机号企业钉钉账号）';-- INSERT INTO meal_area_member (area_id, name, dingtalk_mobile, role, enabled) SELECT area_id, name, dingtalk_mobile, 'guard', enabled FROM meal_guard;  -- 旧门卫数据并入区域人员

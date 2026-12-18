@@ -68,10 +68,8 @@ async function sendWorkNotification(title, text, mobiles) {
   return { ok: false, reason: 'failed' };
 }
 
-// ========== 群机器人 Webhook（备用通道） ==========
-async function sendGroupWebhook(title, text, atMobiles = []) {
-  const webhook = await getConfig('dingtalk_webhook');
-  const secret = await getConfig('dingtalk_secret');
+// ========== 群机器人 Webhook（指定群推送，支持门卫分群） ==========
+async function sendWebhookUrl(title, text, webhook, secret, atMobiles = []) {
   if (!webhook) return { ok: false, reason: 'not_configured' };
   let url = webhook;
   if (secret) {
@@ -96,16 +94,19 @@ async function sendGroupWebhook(title, text, atMobiles = []) {
   return { ok: false, reason: 'failed' };
 }
 
+// 全局兜底群（系统设置里的 webhook，其余通知的备用通道）
+async function sendGroupWebhook(title, text, atMobiles = []) {
+  const webhook = await getConfig('dingtalk_webhook');
+  const secret = await getConfig('dingtalk_secret');
+  return sendWebhookUrl(title, text, webhook, secret, atMobiles);
+}
+
 // ========== 应用机器人单聊（独立机器人会话，类似 PMS 机器人） ==========
-async function sendRobotOto(title, text, mobiles) {
+// 按指定 userid 列表单聊（企业版钉钉号账号无手机号也能收）
+async function sendRobotOtoUserIds(title, text, userIds) {
   const token = await getDingToken();
   const robotCode = await getConfig('dingtalk_appkey');
   if (!token || !robotCode) return { ok: false, reason: 'not_configured' };
-  const userIds = [];
-  for (const m of mobiles) {
-    const uid = await mobileToUserid(token, m);
-    if (uid) userIds.push(uid);
-  }
   if (!userIds.length) return { ok: false, reason: 'no_userid' };
   // 单聊场景下 @手机号 无意义，去掉尾巴
   const clean = text.replace(/\n+@[\d,，\s]+$/g, '').replace(/@\d{11}/g, '@成员');
@@ -129,6 +130,19 @@ async function sendRobotOto(title, text, mobiles) {
     }
   }
   return { ok: false, reason: 'failed' };
+}
+
+// 按手机号单聊：手机号 → userid 后复用上者
+async function sendRobotOto(title, text, mobiles) {
+  const token = await getDingToken();
+  if (!token) return { ok: false, reason: 'not_configured' };
+  const userIds = [];
+  for (const m of mobiles) {
+    const uid = await mobileToUserid(token, m);
+    if (uid) userIds.push(uid);
+  }
+  if (!userIds.length) return { ok: false, reason: 'no_userid' };
+  return sendRobotOtoUserIds(title, text, userIds);
 }
 
 // 统一出口：优先机器人单聊（独立会话）→ 工作通知 → 群机器人
@@ -221,10 +235,45 @@ async function guardMobiles(areaId) {
   return rows.map(r => r.dingtalk_mobile);
 }
 
+// 区域门卫推送目标（方案C三通道）：userid 单聊 / 手机号（无 userid 的成员）/ 区域门卫群
+// 同一成员同时有 userid 和手机号时只走 userid 通道，避免重复收到
+async function guardTargets(areaId) {
+  const { pool } = require('../db');
+  const out = { userIds: [], mobiles: [], webhook: null, secret: null, count: 0 };
+  if (!areaId) return out;
+  const [members] = await pool.query("SELECT dingtalk_mobile, dingtalk_userid FROM meal_area_member WHERE area_id=? AND role='guard' AND enabled=1", [areaId]);
+  for (const m of members) {
+    out.count++;
+    if (m.dingtalk_userid) out.userIds.push(m.dingtalk_userid);
+    else if (m.dingtalk_mobile) out.mobiles.push(m.dingtalk_mobile);
+  }
+  const [areas] = await pool.query('SELECT guard_webhook, guard_webhook_secret FROM meal_area WHERE id=?', [areaId]);
+  if (areas[0]?.guard_webhook) {
+    out.webhook = areas[0].guard_webhook;
+    out.secret = areas[0].guard_webhook_secret || null;
+  }
+  return out;
+}
+
+// 门卫统一推送：userid 单聊 + 手机号链路 + 区域门卫群三路并行（都推，群留痕）
+async function notifyGuards(areaId, title, text) {
+  const t = await guardTargets(areaId);
+  if (!t.count && !t.webhook) return { ok: false, reason: 'no_guard_target' };
+  const results = {};
+  const jobs = [];
+  if (t.userIds.length) jobs.push(sendRobotOtoUserIds(title, text, t.userIds).then(r => { results.oto = r; }));
+  if (t.mobiles.length) jobs.push(sendDingtalkMarkdown(title, text, t.mobiles).then(r => { results.mobile = r; }));
+  if (t.webhook) jobs.push(sendWebhookUrl(title, text, t.webhook, t.secret, t.mobiles).then(r => { results.group = r; }));
+  await Promise.all(jobs);
+  const ok = Object.values(results).some(r => r && r.ok);
+  if (!ok) console.error(`[dingtalk] 门卫推送全部通道失败 (area_id=${areaId}):`, JSON.stringify(results));
+  return { ok, ...results };
+}
+
 // 就餐订单提交：实时推门卫放行预告（就餐访客自动纳入来访体系，无需重复填来访登记）
 async function notifyOrderNewToGuard(order) {
-  const guards = await guardMobiles(order.area_id);
-  if (!guards.length) return { ok: false, reason: 'no_guard' };
+  const targets = await guardTargets(order.area_id);
+  if (!targets.count && !targets.webhook) return { ok: false, reason: 'no_guard' };
   const placeNames = await getPlaces();
   const placeLine = order.assigned_place
     ? `- 就餐地点：**${placeNames[order.assigned_place] || order.assigned_place}**`
@@ -241,14 +290,14 @@ async function notifyOrderNewToGuard(order) {
     `- 凭证码：${order.query_code}`,
     '\n访客到场出示凭证码核对后放行。'
   ].join('\n');
-  return sendDingtalkMarkdown('就餐访客 · 放行预告', text, guards);
+  return notifyGuards(order.area_id, '就餐访客 · 放行预告', text);
 }
 
-// 来访登记提交：推门卫（按部门映射出的区域路由）+ 被访人确认链接；guardConfirmLink=门卫确认放行链接（点击回写确认时间）
+// 来访登记提交：推门卫（userid 单聊 + 手机号链路 + 区域门卫群，三通道并行）+ 被访人确认链接
 async function notifyVisitNew(visit, confirmLink, guardConfirmLink) {
-  const guards = await guardMobiles(visit.area_id);
+  const targets = await guardTargets(visit.area_id);
   const results = {};
-  if (guards.length) {
+  if (targets.count || targets.webhook) {
     const guardFooter = guardConfirmLink
       ? `\n---\n\n访客到场核对凭证码后：\n\n### [👉 点击确认放行](${guardConfirmLink})`
       : '\n访客到场出示凭证码核对后放行；被访人确认后会有后续通知。';
@@ -263,7 +312,7 @@ async function notifyVisitNew(visit, confirmLink, guardConfirmLink) {
       `- 凭证码：${visit.code}`,
       guardFooter
     ].join('\n');
-    results.guard = await sendDingtalkMarkdown('来访登记 · 放行预告', text, guards);
+    results.guard = await notifyGuards(visit.area_id, '来访登记 · 放行预告', text);
   } else {
     console.warn(`[dingtalk] 来访登记区域门卫为空（area_id=${visit.area_id}），门卫通知跳过`);
   }
@@ -289,8 +338,8 @@ async function notifyVisitNew(visit, confirmLink, guardConfirmLink) {
 
 // 来访登记取消：推门卫（撤放行，按区域路由）
 async function notifyVisitCancel(visit) {
-  const guards = await guardMobiles(visit.area_id);
-  if (!guards.length) return { ok: false, reason: 'no_guard' };
+  const targets = await guardTargets(visit.area_id);
+  if (!targets.count && !targets.webhook) return { ok: false, reason: 'no_guard' };
   const text = [
     `### 【来访取消 · 请勿放行】`,
     `- 原来访日期：**${fmtDate(visit.visit_date)}**`,
@@ -300,7 +349,7 @@ async function notifyVisitCancel(visit) {
     `- 凭证码：${visit.code}`,
     '\n该访客已取消来访，请勿放行。'
   ].join('\n');
-  return sendDingtalkMarkdown('来访取消 · 请勿放行', text, guards);
+  return notifyGuards(visit.area_id, '来访取消 · 请勿放行', text);
 }
 
 // 外部人员取消就餐：推区域成员（回收安排）+ 门卫（名单更新）
@@ -325,8 +374,8 @@ async function notifyOrderCancel(order, areaName) {
       results.area = await sendDingtalkMarkdown(`外部人员取消就餐 · ${areaName}`, text, ats);
     }
   }
-  const guards = await guardMobiles(order.area_id);
-  if (guards.length) {
+  const targets = await guardTargets(order.area_id);
+  if (targets.count || targets.webhook) {
     const text = [
       `### 【就餐取消 · 名单更新】`,
       `- 用餐日期：**${fmtDate(order.meal_date)}**`,
@@ -335,15 +384,15 @@ async function notifyOrderCancel(order, areaName) {
       `- 凭证码：${order.query_code}`,
       '\n该访客已取消就餐，请勿按原名单放行。'
     ].join('\n');
-    results.guard = await sendDingtalkMarkdown('就餐取消 · 名单更新', text, guards);
+    results.guard = await notifyGuards(order.area_id, '就餐取消 · 名单更新', text);
   }
   return results;
 }
 
 // 被访人确认结果更新门卫（确认接待后实时知会，便于放行判断，按区域路由）
 async function notifyVisitConfirmed(visit) {
-  const guards = await guardMobiles(visit.area_id);
-  if (!guards.length) return { ok: false, reason: 'no_guard' };
+  const targets = await guardTargets(visit.area_id);
+  if (!targets.count && !targets.webhook) return { ok: false, reason: 'no_guard' };
   const stText = visit.status === 'confirmed' ? '✅ 被访人已确认接待' : '❌ 被访人确认无法接待';
   const text = [
     `### 【来访确认结果】${fmtDate(visit.visit_date)}`,
@@ -354,7 +403,7 @@ async function notifyVisitConfirmed(visit) {
     '',
     stText
   ].join('\n');
-  return sendDingtalkMarkdown('来访确认结果', text, guards);
+  return notifyGuards(visit.area_id, '来访确认结果', text);
 }
 
 // 被访人确认接待后：创建钉钉日程（写入被访人个人日历）
@@ -394,4 +443,4 @@ async function createVisitCalendarEvent(visit) {
   }
 }
 
-module.exports = { notifyNewOrder, notifyAssignSummary, sendDingtalkMarkdown, notifyVisitNew, notifyVisitCancel, notifyOrderCancel, notifyVisitConfirmed, notifyOrderNewToGuard, guardMobiles, createVisitCalendarEvent };
+module.exports = { notifyNewOrder, notifyAssignSummary, sendDingtalkMarkdown, notifyVisitNew, notifyVisitCancel, notifyOrderCancel, notifyVisitConfirmed, notifyOrderNewToGuard, guardMobiles, guardTargets, notifyGuards, sendWebhookUrl, sendRobotOtoUserIds, createVisitCalendarEvent };

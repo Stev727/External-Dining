@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const { pool, getConfig, getPlaces } = require('../db');
-const { sendDingtalkMarkdown, guardMobiles } = require('./dingtalk');
+const { guardTargets, notifyGuards } = require('./dingtalk');
 
 const MEAL_NAME = { breakfast: '早餐', lunch: '午餐', dinner: '晚餐' };
 
@@ -86,10 +86,10 @@ async function pushGuardDaily(today, pushTime) {
     const n = g.visits.length + g.orders.length;
     if (!n) continue;
     total += n;
-    const guards = await guardMobiles(areaId);
-    if (!guards.length) {
+    const targets = await guardTargets(areaId);
+    if (!targets.count && !targets.webhook) {
       skippedNoGuard++;
-      console.warn(`[guard-push] 区域「${g.name}」门卫名单为空，${n} 位访客汇总未推送`);
+      console.warn(`[guard-push] 区域「${g.name}」门卫名单与门卫群均为空，${n} 位访客汇总未推送`);
       continue;
     }
     const lines = [];
@@ -109,7 +109,7 @@ async function pushGuardDaily(today, pushTime) {
     }
     const text = [`### 【今日来访名单 · ${g.name}】${fmtD2(today)}`, `共 ${n} 位访客`, ...lines,
       '\n访客到场请核对姓名/凭证码后放行；名单如有变动会实时推送更新。'].join('\n');
-    await sendDingtalkMarkdown(`今日来访名单 ${today}`, text, guards);
+    await notifyGuards(areaId, `今日来访名单 ${today}`, text);
     pushedAreas++;
   }
 

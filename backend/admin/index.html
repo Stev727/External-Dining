@@ -964,8 +964,9 @@ async function loadAreas() {
     const locTxt = a.location_name
       ? `<span class="tag assigned" title="${Number(a.longitude)},${Number(a.latitude)}">📍 ${a.location_name}</span>`
       : '<span class="tag" style="background:#fff3cd;color:#856404">⚠ 未设地点（小程序无法导航）</span>';
+    const hookTxt = a.guard_webhook ? '<span class="tag assigned">🔔 已配门卫群</span>' : '';
     return `<div class="card">
-      <h3>📍 ${a.name} ${locTxt} <span class="hint">（${mem.length} 名人员） <button class="danger" style="padding:2px 8px" onclick="delArea(${a.id})">停用区域</button></span></h3>
+      <h3>📍 ${a.name} ${locTxt} ${hookTxt} <span class="hint">（${mem.length} 名人员） <button class="danger" style="padding:2px 8px" onclick="delArea(${a.id})">停用区域</button></span></h3>
       <div class="row" style="margin-top:6px;background:#f7f9fb;padding:8px 10px;border-radius:6px">
         <span class="hint" style="min-width:64px">地点设置</span>
         <input id="locName_${a.id}" placeholder="详细地点，如：A区2号厂房3楼" value="${a.location_name || ''}" style="width:220px">
@@ -974,12 +975,20 @@ async function loadAreas() {
         <button class="primary" onclick="saveAreaLocation(${a.id})">保存地点</button>
         <a href="https://lbs.qq.com/getPoint/" target="_blank" class="hint">坐标拾取器（搜地址→点一下→复制纬度/经度）</a>
       </div>
-      <table><thead><tr><th>姓名</th><th>钉钉手机号</th><th>角色</th><th>操作</th></tr></thead><tbody>
-        ${mem.map(m => `<tr><td>${m.name}</td><td>${m.dingtalk_mobile}</td><td>${ROLE_TXT[m.role] || m.role}</td><td><button class="danger" style="padding:2px 8px" onclick="delMember(${m.id},${a.id})">移除</button></td></tr>`).join('') || '<tr><td colspan="4" style="color:#999">暂无人员；行政人员收订餐通知，门卫收放行/来访通知</td></tr>'}
+      <div class="row" style="margin-top:6px;background:#f7f9fb;padding:8px 10px;border-radius:6px">
+        <span class="hint" style="min-width:64px">门卫群推送</span>
+        <input id="hook_${a.id}" placeholder="群机器人 Webhook（钉钉群设置→机器人→Webhook）" value="${a.guard_webhook || ''}" style="width:340px">
+        <input id="hookSec_${a.id}" placeholder="加签密钥（选填）" value="${a.guard_webhook_secret || ''}" style="width:170px">
+        <button class="primary" onclick="saveGuardWebhook(${a.id})">保存群配置</button>
+        <span class="hint">门卫无手机号时：建门卫钉钉群→加机器人→粘贴Webhook，放行/汇总推群</span>
+      </div>
+      <table><thead><tr><th>姓名</th><th>钉钉手机号 / UserID</th><th>角色</th><th>操作</th></tr></thead><tbody>
+        ${mem.map(m => `<tr><td>${m.name}</td><td>${m.dingtalk_mobile || m.dingtalk_userid || '-'}${m.dingtalk_mobile && m.dingtalk_userid ? ` <span class="hint">(${m.dingtalk_userid})</span>` : ''}</td><td>${ROLE_TXT[m.role] || m.role}</td><td><button class="danger" style="padding:2px 8px" onclick="delMember(${m.id},${a.id})">移除</button></td></tr>`).join('') || '<tr><td colspan="4" style="color:#999">暂无人员；行政人员收订餐通知，门卫收放行/来访通知</td></tr>'}
       </tbody></table>
       <div class="row" style="margin-top:10px">
         <input id="mName_${a.id}" placeholder="姓名" style="width:120px">
-        <input id="mMobile_${a.id}" placeholder="钉钉手机号" style="width:160px">
+        <input id="mMobile_${a.id}" placeholder="钉钉手机号（或填右侧UserID）" style="width:200px">
+        <input id="mUserid_${a.id}" placeholder="钉钉UserID（无手机号时填）" style="width:190px">
         <select id="mRole_${a.id}" style="width:130px"><option value="staff">行政人员</option><option value="guard">门卫</option></select>
         <button class="primary" onclick="addMember(${a.id})">添加人员</button>
       </div>
@@ -1006,8 +1015,16 @@ async function saveAreaLocation(id) {
   const r = await api(`/api/admin/areas/${id}/location`, { method: 'PUT', body });
   if (r.code === 0) { toast('地点已保存'); loadAreas(); } else toast(r.msg);
 }
+async function saveGuardWebhook(id) {
+  const body = {
+    guard_webhook: $('hook_' + id).value.trim(),
+    guard_webhook_secret: $('hookSec_' + id).value.trim()
+  };
+  const r = await api(`/api/admin/areas/${id}/guard-webhook`, { method: 'PUT', body });
+  if (r.code === 0) { toast('门卫群配置已保存'); loadAreas(); } else toast(r.msg);
+}
 async function addMember(areaId) {
-  const r = await api(`/api/admin/areas/${areaId}/members`, { method: 'POST', body: { name: $('mName_' + areaId).value.trim(), dingtalk_mobile: $('mMobile_' + areaId).value.trim(), role: $('mRole_' + areaId).value } });
+  const r = await api(`/api/admin/areas/${areaId}/members`, { method: 'POST', body: { name: $('mName_' + areaId).value.trim(), dingtalk_mobile: $('mMobile_' + areaId).value.trim(), dingtalk_userid: $('mUserid_' + areaId).value.trim(), role: $('mRole_' + areaId).value } });
   if (r.code === 0) loadAreas(); else toast(r.msg);
 }
 async function delMember(mid, areaId) {
