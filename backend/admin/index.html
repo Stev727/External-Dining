@@ -962,38 +962,46 @@ async function loadAreas() {
   $('areaCards').innerHTML = areas.map(a => {
     const mem = members.filter(m => m.area_id === a.id);
     const locTxt = a.location_name
-      ? `<span class="tag assigned" title="${Number(a.longitude)},${Number(a.latitude)}">📍 ${a.location_name}</span>`
-      : '<span class="tag" style="background:#fff3cd;color:#856404">⚠ 未设地点（小程序无法导航）</span>';
-    const hookTxt = a.guard_webhook ? '<span class="tag assigned">🔔 已配门卫群</span>' : '';
+      ? `<span class="tag assigned" title="详细地点：${a.location_name}">📍 已设地点</span>`
+      : '<span class="tag" style="background:#fff3cd;color:#856404">📍 未设地点</span>';
+    const hookTxt = a.guard_webhook ? '<span class="tag assigned">🔔 已配门卫群</span>' : '<span class="tag" style="background:#fff3cd;color:#856404">🔔 未配门卫群</span>';
     return `<div class="card">
-      <h3>📍 ${a.name} ${locTxt} ${hookTxt} <span class="hint">（${mem.length} 名人员） <button class="danger" style="padding:2px 8px" onclick="delArea(${a.id})">停用区域</button></span></h3>
-      <div class="row" style="margin-top:6px;background:#f7f9fb;padding:8px 10px;border-radius:6px">
-        <span class="hint" style="min-width:64px">地点设置</span>
-        <input id="locName_${a.id}" placeholder="详细地点，如：A区2号厂房3楼" value="${a.location_name || ''}" style="width:220px">
-        <input id="locLat_${a.id}" placeholder="纬度" value="${a.latitude != null ? Number(a.latitude) : ''}" style="width:110px">
-        <input id="locLng_${a.id}" placeholder="经度" value="${a.longitude != null ? Number(a.longitude) : ''}" style="width:110px">
-        <button class="primary" onclick="saveAreaLocation(${a.id})">保存地点</button>
-        <a href="https://lbs.qq.com/getPoint/" target="_blank" class="hint">坐标拾取器（搜地址→点一下→复制纬度/经度）</a>
-      </div>
-      <div class="row" style="margin-top:6px;background:#f7f9fb;padding:8px 10px;border-radius:6px">
-        <span class="hint" style="min-width:64px">门卫群推送</span>
-        <input id="hook_${a.id}" placeholder="群机器人 Webhook（钉钉群设置→机器人→Webhook）" value="${a.guard_webhook || ''}" style="width:340px">
-        <input id="hookSec_${a.id}" placeholder="加签密钥（选填）" value="${a.guard_webhook_secret || ''}" style="width:170px">
-        <button class="primary" onclick="saveGuardWebhook(${a.id})">保存群配置</button>
-        <span class="hint">门卫无手机号时：建门卫钉钉群→加机器人→粘贴Webhook，放行/汇总推群</span>
+      <h3>📍 ${a.name} ${locTxt} ${hookTxt} <span class="hint">（${mem.length} 名人员）</span>
+        <button style="padding:2px 10px" onclick="toggleAreaCfg(${a.id})">⚙ 设置</button>
+        <button class="danger" style="padding:2px 8px" onclick="delArea(${a.id})">停用区域</button>
+      </h3>
+      <div id="cfg_${a.id}" style="display:none">
+        <div class="row" style="background:#f7f9fb;padding:8px 10px;border-radius:6px;margin-bottom:6px">
+          <span class="hint" style="min-width:70px" title="小程序选部门后显示，点击打开地图导航">地点</span>
+          <input id="locName_${a.id}" placeholder="详细地点名称" value="${a.location_name || ''}" style="width:200px">
+          <input id="locLat_${a.id}" placeholder="纬度" value="${a.latitude != null ? Number(a.latitude) : ''}" style="width:100px">
+          <input id="locLng_${a.id}" placeholder="经度" value="${a.longitude != null ? Number(a.longitude) : ''}" style="width:100px">
+          <button class="primary" onclick="saveAreaLocation(${a.id})">保存</button>
+          <a href="https://lbs.qq.com/getPoint/" target="_blank" class="hint">坐标拾取器</a>
+        </div>
+        <div class="row" style="background:#f7f9fb;padding:8px 10px;border-radius:6px">
+          <span class="hint" style="min-width:70px" title="门卫无手机号时：钉钉建门卫群→群设置加机器人(加签)→粘贴Webhook，放行/汇总消息推到群里">门卫群</span>
+          <input id="hook_${a.id}" placeholder="群机器人 Webhook" value="${a.guard_webhook || ''}" style="width:320px">
+          <input id="hookSec_${a.id}" placeholder="加签密钥（选填）" value="${a.guard_webhook_secret || ''}" style="width:150px">
+          <button class="primary" onclick="saveGuardWebhook(${a.id})">保存</button>
+        </div>
       </div>
       <table><thead><tr><th>姓名</th><th>钉钉手机号 / UserID</th><th>角色</th><th>操作</th></tr></thead><tbody>
-        ${mem.map(m => `<tr><td>${m.name}</td><td>${m.dingtalk_mobile || m.dingtalk_userid || '-'}${m.dingtalk_mobile && m.dingtalk_userid ? ` <span class="hint">(${m.dingtalk_userid})</span>` : ''}</td><td>${ROLE_TXT[m.role] || m.role}</td><td><button class="danger" style="padding:2px 8px" onclick="delMember(${m.id},${a.id})">移除</button></td></tr>`).join('') || '<tr><td colspan="4" style="color:#999">暂无人员；行政人员收订餐通知，门卫收放行/来访通知</td></tr>'}
+        ${mem.map(m => `<tr><td>${m.name}</td><td>${m.dingtalk_mobile || m.dingtalk_userid || '-'}${m.dingtalk_mobile && m.dingtalk_userid ? ` <span class="hint">(${m.dingtalk_userid})</span>` : ''}</td><td>${ROLE_TXT[m.role] || m.role}</td><td><button class="danger" style="padding:2px 8px" onclick="delMember(${m.id},${a.id})">移除</button></td></tr>`).join('') || '<tr><td colspan="4" style="color:#999">暂无人员</td></tr>'}
       </tbody></table>
       <div class="row" style="margin-top:10px">
-        <input id="mName_${a.id}" placeholder="姓名" style="width:120px">
-        <input id="mMobile_${a.id}" placeholder="钉钉手机号（或填右侧UserID）" style="width:200px">
-        <input id="mUserid_${a.id}" placeholder="钉钉UserID（无手机号时填）" style="width:190px">
-        <select id="mRole_${a.id}" style="width:130px"><option value="staff">行政人员</option><option value="guard">门卫</option></select>
+        <input id="mName_${a.id}" placeholder="姓名" style="width:110px">
+        <input id="mMobile_${a.id}" placeholder="手机号（或填UserID）" style="width:170px">
+        <input id="mUserid_${a.id}" placeholder="钉钉UserID（选填）" style="width:160px">
+        <select id="mRole_${a.id}" style="width:120px"><option value="staff">行政人员</option><option value="guard">门卫</option></select>
         <button class="primary" onclick="addMember(${a.id})">添加人员</button>
       </div>
     </div>`;
   }).join('') || '<div class="card" style="color:#999">暂无区域，请先在上方添加</div>';
+}
+function toggleAreaCfg(id) {
+  const el = $('cfg_' + id);
+  el.style.display = el.style.display === 'none' ? '' : 'none';
 }
 async function addArea() {
   const v = $('newArea').value.trim();
