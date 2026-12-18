@@ -352,8 +352,9 @@ router.post('/areas', auth, requireAdmin, async (req, res) => {
   res.json({ code: 0 });
 });
 router.delete('/areas/:id', auth, requireAdmin, async (req, res) => {
-  await pool.query('UPDATE meal_area SET enabled=0 WHERE id=?', [req.params.id]);
-  await pool.query('UPDATE meal_area_member SET enabled=0 WHERE area_id=?', [req.params.id]);
+  // 真删除：区域及其人员配置一并移除（历史来访/订餐记录保留，仅区域名不再显示）
+  await pool.query('DELETE FROM meal_area_member WHERE area_id=?', [req.params.id]);
+  await pool.query('DELETE FROM meal_area WHERE id=?', [req.params.id]);
   res.json({ code: 0 });
 });
 // 区域地点维护（小程序点击地点打开地图导航；三字段留空即清除）
